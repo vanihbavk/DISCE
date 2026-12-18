@@ -1783,6 +1783,8 @@
     letter-spacing: 0.16em;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
+    min-width: 214px;
     gap: 10px;
     cursor: pointer;
     transition: opacity 0.14s, transform 0.12s;
@@ -2046,6 +2048,8 @@
     border-radius: 3px;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
+    min-width: 122px;
     gap: 6px;
     transition: opacity 0.14s, transform 0.12s;
   }
@@ -3146,7 +3150,7 @@
 <script src="bridge.js"></script>
 <script>
 (() => {
-  const LEVELS = [{"id":"l0","code":"L0","title":"Foundations & Array Mechanics","subtitle":"Math, Primes, Bitwise Ops, 1D Scans, Prefix/Diff Arrays, Binary Search & Elementary Sorts","count":19,"target_minutes":35,"target_time":"35 min"},{"id":"l1","code":"L1","title":"Two Pointers, Sliding Window & Hashing","subtitle":"Prefix Maps, Strings, 2D Matrix & Binary Search on Answer","count":30,"target_minutes":45,"target_time":"45 min"},{"id":"l2","code":"L2","title":"Divide & Conquer, Recursion & Backtracking","subtitle":"Fast Exponentiation, Merge/Quick Sort, Quickselect & Combinatorial Search","count":15,"target_minutes":30,"target_time":"30 min"},{"id":"l3","code":"L3","title":"Linked Lists, Stacks, Queues & Heaps","subtitle":"Pointer Manipulation, Monotonic Stack/Deque, Priority Queues, LRU & Design","count":30,"target_minutes":50,"target_time":"50 min"},{"id":"l4","code":"L4","title":"Binary Trees, BSTs & Tries","subtitle":"Tree Traversals, LCA, Path Sums, BST Operations & Prefix/XOR Tries","count":21,"target_minutes":45,"target_time":"45 min"},{"id":"l5","code":"L5","title":"Graphs & Greedy","subtitle":"BFS/DFS, Topological Sort, Union-Find, Shortest Paths, MST & Intervals","count":28,"target_minutes":50,"target_time":"50 min"},{"id":"l6","code":"L6","title":"Dynamic Programming & Range Queries","subtitle":"1D/2D/Knapsack/Interval/Bitmask DP, Fenwick Tree, Segment Tree & KMP","count":25,"target_minutes":55,"target_time":"55 min"},{"id":"l7","code":"L7","title":"Advanced Mastery","subtitle":"Binary Search, Tarjan/Kosaraju, Advanced/Digit DP, MITM, Binary Lifting, K-Way Heap, LFU, Manacher & Lazy SegTree","count":30,"target_minutes":75,"target_time":"1h 15m"}];
+  const LEVELS = [{"id":"l0","code":"L0","title":"Foundations & Array Mechanics","subtitle":"Math, Primes, Bitwise Ops, 1D Scans, Prefix/Diff Arrays, Binary Search & Elementary Sorts","count":19,"target_minutes":35,"target_time":"35 min"},{"id":"l1","code":"L1","title":"Two Pointers, Sliding Window & Hashing","subtitle":"Prefix Maps, Strings, 2D Matrix & Binary Search on Answer","count":30,"target_minutes":45,"target_time":"45 min"},{"id":"l2","code":"L2","title":"Divide & Conquer, Recursion & Backtracking","subtitle":"Fast Exponentiation, Merge/Quick Sort, Quickselect & Combinatorial Search","count":15,"target_minutes":30,"target_time":"30 min"},{"id":"l3","code":"L3","title":"Linked Lists, Stacks, Queues & Heaps","subtitle":"Pointer Manipulation, Monotonic Stack/Deque, Priority Queues, LRU & Design","count":31,"target_minutes":50,"target_time":"50 min"},{"id":"l4","code":"L4","title":"Binary Trees, BSTs & Tries","subtitle":"Tree Traversals, LCA, Path Sums, BST Operations & Prefix/XOR Tries","count":21,"target_minutes":45,"target_time":"45 min"},{"id":"l5","code":"L5","title":"Graphs & Greedy","subtitle":"BFS/DFS, Topological Sort, Union-Find, Shortest Paths, MST & Intervals","count":29,"target_minutes":50,"target_time":"50 min"},{"id":"l6","code":"L6","title":"Dynamic Programming & Range Queries","subtitle":"1D/2D/Knapsack/Interval/Bitmask DP, Fenwick Tree, Segment Tree & KMP","count":25,"target_minutes":55,"target_time":"55 min"},{"id":"l7","code":"L7","title":"Advanced Mastery","subtitle":"Binary Search, Tarjan/Kosaraju, Advanced/Digit DP, MITM, Binary Lifting, K-Way Heap, LFU, Manacher & Lazy SegTree","count":30,"target_minutes":75,"target_time":"1h 15m"}];
   const state = {
     dark: true,
     mode: 'levels',
@@ -4731,8 +4735,7 @@
   let pendingResetLevel = null;
   function openLevelResetModal(lvl) {
     pendingResetLevel = lvl;
-    $('levelResetSub').textContent = `Reset ${lvl.code} — ${lvl.title}? This permanently clears all solved progress, saved code buffers across all 5 languages, and drill PBs for this level.`;
-    $('levelResetModal').classList.remove('hidden');
+    confirmLevelReset();
   }
 
   function confirmLevelReset() {
@@ -6700,10 +6703,9 @@
       hubScreen.classList.remove('hidden');
       if (!SHEETS_ENABLED) {
         hubGrid.innerHTML =
-          `<div class="level-card" style="grid-column:1/-1;max-width:460px;margin:48px auto;text-align:center;cursor:default;padding:34px 28px;">` +
+          `<div class="level-card" style="grid-column:1/-1;max-width:400px;margin:48px auto;text-align:center;cursor:default;padding:34px 28px;">` +
             `<div class="level-card-code" style="margin-bottom:10px;">LEVEL -1</div>` +
-            `<div class="level-card-title" style="font-size:20px;margin-bottom:10px;">Coming Soon</div>` +
-            `<div class="level-card-sub" style="margin-bottom:20px;line-height:1.55;">Visual mental models, complexity rules, operators, recursion, and complete byte-sized sheets for every core data structure.</div>` +
+            `<div class="level-card-title" style="font-size:20px;margin-bottom:20px;">Coming Soon</div>` +
             `<button type="button" class="term-btn" id="bsComingBackBtn">&larr; Back to Levels</button>` +
           `</div>`;
         const back = $('bsComingBackBtn');
