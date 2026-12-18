@@ -1,4 +1,4 @@
-const APP_CACHE = 'disce-app-783a1e7a';
+const APP_CACHE = 'disce-app-64e5f493';
 const PACK_CACHE = 'disce-lang-packs';
 
 const ASSETS = [

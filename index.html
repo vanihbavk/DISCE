@@ -2668,7 +2668,7 @@
       <button class="icon-btn" id="lofiBtn" title="Toggle Lofi Focus Audio" aria-label="Toggle Lofi Focus Audio" aria-pressed="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
       </button>
-      <button class="drill-top-btn hidden" id="topSheetsBtn" title="Level -1: Brief Sheets & Foundations" aria-label="Open Level -1 Brief Sheets">
+      <button class="drill-top-btn" id="topSheetsBtn" title="Level -1: Brief Sheets & Foundations" aria-label="Open Level -1 Brief Sheets">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
         <span>LEVEL -1</span>
       </button>
@@ -2738,7 +2738,7 @@
   <section class="level-screen hidden" id="levelScreen">
     <div class="level-wrap">
       <div class="level-hero">
-        <button type="button" class="drill-hero-btn hidden" id="homeSheetsBtn" title="Level -1: Brief Sheets & Foundations" aria-label="Open Level -1 Brief Sheets">
+        <button type="button" class="drill-hero-btn" id="homeSheetsBtn" title="Level -1: Brief Sheets & Foundations" aria-label="Open Level -1 Brief Sheets">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
           <span>LEVEL -1</span>
         </button>
@@ -4832,7 +4832,7 @@
       const bm = raw.match(/^\/?l-1(?:\/([a-z0-9_-]+)(?:\/([a-z0-9_-]+))?)?\/?$/i);
       if (bm) {
         if (!SHEETS_ENABLED) {
-          showLevels();
+          window.openBriefHub(true);
           return;
         }
         if (bm[1]) {
@@ -5009,7 +5009,7 @@
     topbar.classList.remove('hidden');
     resultScreen.classList.remove('hidden');
     $('homeAuthBar').classList.add('hidden');
-    if (SHEETS_ENABLED) $('topSheetsBtn').classList.remove('hidden');
+    $('topSheetsBtn').classList.remove('hidden');
     $('startDrillTopBtn').classList.remove('hidden');
     $('backupBtn').classList.remove('hidden');
     $('miniIdeBtn').classList.remove('hidden');
@@ -5085,7 +5085,7 @@
     workspace.classList.remove('drill-mode');
     workspace.classList.add('sidebar-collapsed');
     $('homeAuthBar').classList.add('hidden');
-    if (SHEETS_ENABLED) $('topSheetsBtn').classList.remove('hidden');
+    $('topSheetsBtn').classList.remove('hidden');
     $('startDrillTopBtn').classList.remove('hidden');
     $('backupBtn').classList.remove('hidden');
     $('miniIdeBtn').classList.remove('hidden');
@@ -6698,6 +6698,19 @@
       applySheetsTopbar('LEVEL -1');
       readerScreen.classList.add('hidden');
       hubScreen.classList.remove('hidden');
+      if (!SHEETS_ENABLED) {
+        hubGrid.innerHTML =
+          `<div class="level-card" style="grid-column:1/-1;max-width:460px;margin:48px auto;text-align:center;cursor:default;padding:34px 28px;">` +
+            `<div class="level-card-code" style="margin-bottom:10px;">LEVEL -1</div>` +
+            `<div class="level-card-title" style="font-size:20px;margin-bottom:10px;">Coming Soon</div>` +
+            `<div class="level-card-sub" style="margin-bottom:20px;line-height:1.55;">Visual mental models, complexity rules, operators, recursion, and complete byte-sized sheets for every core data structure.</div>` +
+            `<button type="button" class="term-btn" id="bsComingBackBtn">&larr; Back to Levels</button>` +
+          `</div>`;
+        const back = $('bsComingBackBtn');
+        if (back) back.onclick = showLevels;
+        if (!skipSync) syncHash(false);
+        return;
+      }
       try {
         await loadSheets();
         renderHub();
@@ -6738,7 +6751,6 @@
     window.openBriefHub = openBriefHub;
     window.openBriefCategory = openBriefCategory;
 
-    if (SHEETS_ENABLED) $('homeSheetsBtn').classList.remove('hidden');
     $('homeSheetsBtn').onclick = () => openBriefHub(false);
     $('topSheetsBtn').onclick = () => openBriefHub(false);
     $('bsHubBackBtn').onclick = () => openBriefHub(false);
