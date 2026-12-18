@@ -1,4 +1,4 @@
-const APP_CACHE = 'disce-app-332a8121';
+const APP_CACHE = 'disce-app-31c46d00';
 const PACK_CACHE = 'disce-lang-packs';
 
 const ASSETS = [
@@ -73,6 +73,12 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
+
+  let isSameOrigin = false;
+  try {
+    isSameOrigin = new URL(url).origin === self.location.origin;
+  } catch (_) {}
+  if (!isSameOrigin) return;
 
   event.respondWith(
     fetch(new Request(event.request, { cache: 'no-cache' }))

@@ -271,9 +271,12 @@
 
   async function ensureCloudProfile(auth) {
     if (!auth) return auth;
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
     try {
       const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
         headers: { Authorization: `Bearer ${auth.token}` },
+        signal: ctrl ? ctrl.signal : undefined,
       });
       if (res.ok) {
         const info = await res.json();
@@ -283,7 +286,9 @@
         writeCloudAuth(auth);
         writeCachedProfile(auth);
       }
-    } catch (_) {}
+    } catch (_) {} finally {
+      if (timer) clearTimeout(timer);
+    }
     return auth;
   }
 
@@ -310,7 +315,11 @@
         sessionStorage.removeItem(CLOUD_JUST_AUTH_KEY);
       }
     } catch (_) {}
-    if (auth && (!auth.email || justAuth)) await ensureCloudProfile(auth);
+    if (auth && !auth.email) {
+      await ensureCloudProfile(auth);
+    } else if (auth && justAuth) {
+      ensureCloudProfile(auth).catch(() => {});
+    }
     const cachedUser = readCachedProfile();
     return {
       configured: Boolean(GOOGLE_CLIENT_ID),
