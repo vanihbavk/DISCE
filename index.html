@@ -1766,6 +1766,9 @@
   .level-hero {
     display: flex;
     justify-content: center;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
     margin-bottom: 24px;
   }
   .drill-hero-btn {
@@ -2051,6 +2054,256 @@
   }
   .drill-top-btn:hover { opacity: 0.88; transform: translateY(-0.5px); }
   .drill-top-btn svg { width: 13px; height: 13px; flex-shrink: 0; }
+
+  /* Brief Sheets (LEVEL -1) — Minimalist topic grid + topic-scoped index sidebar */
+  .bs-screen {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    overflow: hidden;
+    background: var(--bg);
+  }
+  .bs-side {
+    width: 264px;
+    flex-shrink: 0;
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-subtle);
+    min-height: 0;
+  }
+  .bs-side-top {
+    padding: 10px 10px 9px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    flex-shrink: 0;
+  }
+  .bs-side-topic {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+    padding: 2px 2px 0;
+  }
+  .bs-back-btn {
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--fg);
+    font-family: 'Skinny Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 6px 9px;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: border-color 0.12s, color 0.12s;
+  }
+  .bs-back-btn:hover { border-color: var(--fg); color: var(--fg); }
+  .bs-reader-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 0 18px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .bs-reader-meta {
+    font-size: 11px;
+    color: var(--fg-muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .bs-nav-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 32px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+  .bs-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 8px 0 14px;
+  }
+  .bs-group-lbl {
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+    padding: 10px 12px 4px;
+    font-weight: 700;
+  }
+  .bs-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: none;
+    border-left: 2px solid transparent;
+    color: var(--fg);
+    padding: 7px 12px;
+    cursor: pointer;
+    font-family: 'Skinny Mono', monospace;
+    font-size: 12px;
+    line-height: 1.35;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .bs-item:hover { background: var(--bg-hover, rgba(255,255,255,0.04)); }
+  .bs-item.active {
+    background: rgba(127, 127, 127, 0.12);
+    border-left-color: var(--fg);
+    font-weight: 700;
+  }
+  .bs-item-num {
+    color: var(--fg-muted);
+    font-size: 11px;
+    font-weight: 700;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .bs-item.active .bs-item-num { color: var(--fg); }
+  .bs-reader {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 24px 32px 40px;
+    background: var(--bg);
+    line-height: 1.62;
+    font-size: 13.5px;
+  }
+  .bs-doc-title {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    margin: 0 0 4px;
+    color: var(--fg);
+  }
+  .bs-doc-sub {
+    font-size: 12.5px;
+    color: var(--fg-muted);
+    margin: 0 0 18px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .bs-reader h3 {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    margin: 22px 0 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px dashed var(--border);
+    color: var(--fg);
+  }
+  .bs-reader p { margin: 8px 0; }
+  .bs-reader ul, .bs-reader ol { margin: 6px 0 10px 20px; padding: 0; }
+  .bs-reader li { margin: 4px 0; }
+  .bs-reader code {
+    background: rgba(127,127,127,0.14);
+    padding: 1px 5px;
+    border-radius: 2px;
+    font-size: 0.92em;
+  }
+  .bs-pseudo {
+    margin: 10px 0 14px;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    overflow: hidden;
+    background: var(--bg-subtle);
+  }
+  .bs-pseudo-hdr {
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+    padding: 4px 10px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(127,127,127,0.06);
+  }
+  .bs-pseudo pre {
+    margin: 0;
+    padding: 10px 12px;
+    overflow-x: auto;
+    font-family: 'Skinny Mono', monospace;
+    font-size: 12.2px;
+    line-height: 1.5;
+    color: var(--fg);
+  }
+  .bs-lang-box {
+    margin: 12px 0 14px;
+    border: 1px solid var(--border-strong);
+    border-left: 3px solid var(--fg);
+    border-radius: 3px;
+    background: rgba(127, 127, 127, 0.06);
+    overflow: hidden;
+  }
+  html[data-theme="light"] .bs-lang-box {
+    background: rgba(0, 0, 0, 0.03);
+    border-color: var(--border-strong);
+    border-left-color: var(--fg);
+  }
+  .bs-lang-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 11px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .bs-lang-pill {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--fg);
+  }
+  .bs-lang-skip {
+    font-size: 10.5px;
+    color: var(--fg-muted);
+    letter-spacing: 0.03em;
+  }
+  .bs-lang-body {
+    padding: 8px 12px 10px;
+    font-size: 12.6px;
+  }
+  .bs-lang-body p { margin: 4px 0; }
+  .bs-lang-body ul { margin: 4px 0 2px 18px; }
+  .bs-lang-body li { margin: 3px 0; }
+  .bs-empty { color: var(--fg-muted); font-size: 12px; padding: 14px 12px; }
+  @media (max-width: 780px) {
+    .bs-screen { flex-direction: column; }
+    .bs-side { width: 100%; max-height: 210px; border-right: none; border-bottom: 1px solid var(--border); }
+    .bs-reader { padding: 16px 16px 28px; }
+  }
+  @media print {
+    body > *:not(#sheetsReaderScreen) { display: none !important; }
+    #sheetsReaderScreen {
+      display: block !important;
+      overflow: visible !important;
+      background: #fff !important;
+    }
+    .bs-side, .bs-reader-bar, .bs-nav-row { display: none !important; }
+    .bs-reader {
+      overflow: visible !important;
+      padding: 0 !important;
+      background: #fff !important;
+      color: #111 !important;
+      font-size: 11pt !important;
+    }
+    .bs-pseudo, .bs-lang-box { break-inside: avoid; }
+    .expl-svg { break-inside: avoid; max-width: 100% !important; }
+  }
 
   .drill-picker-modal {
     background: var(--bg);
@@ -2415,6 +2668,10 @@
       <button class="icon-btn" id="lofiBtn" title="Toggle Lofi Focus Audio" aria-label="Toggle Lofi Focus Audio" aria-pressed="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
       </button>
+      <button class="drill-top-btn" id="topSheetsBtn" title="Level -1: Brief Sheets & Foundations" aria-label="Open Level -1 Brief Sheets">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span>LEVEL -1</span>
+      </button>
       <button class="drill-top-btn" id="startDrillTopBtn" title="Start Timed Drill" aria-label="Start Timed Drill">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
         <span>DRILL</span>
@@ -2481,6 +2738,10 @@
   <section class="level-screen hidden" id="levelScreen">
     <div class="level-wrap">
       <div class="level-hero">
+        <button type="button" class="drill-hero-btn" id="homeSheetsBtn" title="Level -1: Brief Sheets & Foundations" aria-label="Open Level -1 Brief Sheets">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          <span>LEVEL -1</span>
+        </button>
         <button type="button" class="drill-hero-btn" id="homeDrillBtn" aria-label="Start Timed Drill">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
           <span>START DRILL</span>
@@ -2492,6 +2753,25 @@
         <a href="./privacy.html">Privacy Policy</a> &middot; <a href="./terms.html">Terms of Service</a>
       </footer>
     </div>
+  </section>
+
+  <section class="level-screen hidden" id="sheetsHubScreen">
+    <div class="level-wrap">
+      <div class="level-grid" id="bsHubGrid"></div>
+    </div>
+  </section>
+
+  <section class="bs-screen hidden" id="sheetsReaderScreen">
+    <aside class="bs-side">
+      <div class="bs-side-top">
+        <button type="button" class="bs-back-btn" id="bsHubBackBtn">&larr; Topics</button>
+        <div class="bs-side-topic" id="bsSideTopic"></div>
+      </div>
+      <div class="bs-list" id="bsList"></div>
+    </aside>
+    <article class="bs-reader" id="bsReader">
+      <div class="bs-empty">Loading...</div>
+    </article>
   </section>
 
   <section class="center-screen hidden" id="resultScreen">
@@ -2866,7 +3146,7 @@
 <script src="bridge.js"></script>
 <script>
 (() => {
-  const LEVELS = [{"id":"l0","code":"L0","title":"Foundations & Array Mechanics","subtitle":"Math, Bitwise Ops, 1D Scans, Prefix Sums, Binary Search & Basic Sorts","count":30,"target_minutes":30,"target_time":"30 min"},{"id":"l1","code":"L1","title":"Two Pointers, Sliding Window & Hashing","subtitle":"Prefix Maps, Strings, 2D Matrix & Binary Search on Answer","count":30,"target_minutes":45,"target_time":"45 min"},{"id":"l2","code":"L2","title":"Divide & Conquer, Recursion & Backtracking","subtitle":"Fast Exponentiation, Merge/Quick Sort, Quickselect & Combinatorial Search","count":18,"target_minutes":30,"target_time":"30 min"},{"id":"l3","code":"L3","title":"Linked Lists, Stacks, Queues & Heaps","subtitle":"Pointer Manipulation, Monotonic Stack/Deque, Priority Queues, LRU & Design","count":27,"target_minutes":45,"target_time":"45 min"},{"id":"l4","code":"L4","title":"Binary Trees, BSTs & Tries","subtitle":"Tree Traversals, LCA, Path Sums, BST Operations & Prefix/XOR Tries","count":26,"target_minutes":45,"target_time":"45 min"},{"id":"l5","code":"L5","title":"Graphs & Greedy","subtitle":"BFS/DFS, Topological Sort, Union-Find, Shortest Paths, MST & Intervals","count":28,"target_minutes":50,"target_time":"50 min"},{"id":"l6","code":"L6","title":"Dynamic Programming & Range Queries","subtitle":"1D/2D/Knapsack/Interval/Bitmask DP, Fenwick Tree, Segment Tree & KMP","count":29,"target_minutes":55,"target_time":"55 min"},{"id":"l7","code":"L7","title":"Advanced Mastery","subtitle":"Hard Binary Search, Tarjan/Kosaraju, Advanced DP, LFU, Manacher, Z-Algo & Lazy SegTree","count":32,"target_minutes":75,"target_time":"1h 15m"}];
+  const LEVELS = [{"id":"l0","code":"L0","title":"Foundations & Array Mechanics","subtitle":"Math, Primes, Bitwise Ops, 1D Scans, Prefix/Diff Arrays, Binary Search & Elementary Sorts","count":19,"target_minutes":35,"target_time":"35 min"},{"id":"l1","code":"L1","title":"Two Pointers, Sliding Window & Hashing","subtitle":"Prefix Maps, Strings, 2D Matrix & Binary Search on Answer","count":30,"target_minutes":45,"target_time":"45 min"},{"id":"l2","code":"L2","title":"Divide & Conquer, Recursion & Backtracking","subtitle":"Fast Exponentiation, Merge/Quick Sort, Quickselect & Combinatorial Search","count":15,"target_minutes":30,"target_time":"30 min"},{"id":"l3","code":"L3","title":"Linked Lists, Stacks, Queues & Heaps","subtitle":"Pointer Manipulation, Monotonic Stack/Deque, Priority Queues, LRU & Design","count":30,"target_minutes":50,"target_time":"50 min"},{"id":"l4","code":"L4","title":"Binary Trees, BSTs & Tries","subtitle":"Tree Traversals, LCA, Path Sums, BST Operations & Prefix/XOR Tries","count":21,"target_minutes":45,"target_time":"45 min"},{"id":"l5","code":"L5","title":"Graphs & Greedy","subtitle":"BFS/DFS, Topological Sort, Union-Find, Shortest Paths, MST & Intervals","count":28,"target_minutes":50,"target_time":"50 min"},{"id":"l6","code":"L6","title":"Dynamic Programming & Range Queries","subtitle":"1D/2D/Knapsack/Interval/Bitmask DP, Fenwick Tree, Segment Tree & KMP","count":25,"target_minutes":55,"target_time":"55 min"},{"id":"l7","code":"L7","title":"Advanced Mastery","subtitle":"Binary Search, Tarjan/Kosaraju, Advanced/Digit DP, MITM, Binary Lifting, K-Way Heap, LFU, Manacher & Lazy SegTree","count":30,"target_minutes":75,"target_time":"1h 15m"}];
   const state = {
     dark: true,
     mode: 'levels',
@@ -4527,6 +4807,12 @@
     let target = '#/';
     if (state.mode === 'menu' && state.levelId) {
       target = `#/${state.levelId}`;
+    } else if (state.mode === 'sheets-hub') {
+      target = '#/l-1';
+    } else if (state.mode === 'sheets-read') {
+      const cat = state.bsCat || 'all';
+      const sid = state.bsSheetId || '';
+      target = sid ? `#/l-1/${cat}/${sid}` : `#/l-1/${cat}`;
     } else if (state.mode === 'practice' && state.levelId && state.questions.length) {
       const q = state.questions[state.idx];
       target = `#/${state.levelId}/practice/${q ? q.id : 1}${state.showingSolution ? '/solution' : ''}`;
@@ -4542,6 +4828,15 @@
     isApplyingRoute = true;
     try {
       const raw = (location.hash || '').replace(/^#/, '');
+      const bm = raw.match(/^\/?l-1(?:\/([a-z0-9_-]+)(?:\/([a-z0-9_-]+))?)?\/?$/i);
+      if (bm) {
+        if (bm[1]) {
+          await window.openBriefCategory(bm[1].toLowerCase(), bm[2] ? bm[2].toLowerCase() : null, true);
+        } else {
+          window.openBriefHub(true);
+        }
+        return;
+      }
       const m = raw.match(/^\/?(l[0-7])(?:\/(practice)(?:\/(\d+)(?:\/(solution))?)?)?\/?$/i);
       if (!m) {
         showLevels();
@@ -4624,6 +4919,8 @@
 
     topbar.classList.add('hidden');
     levelScreen.classList.add('hidden');
+    $('sheetsHubScreen').classList.add('hidden');
+    $('sheetsReaderScreen').classList.add('hidden');
     workspace.classList.add('hidden');
     resultScreen.classList.add('hidden');
     authGateScreen.classList.remove('hidden');
@@ -4648,12 +4945,15 @@
     $('fsWarnModal').classList.add('hidden');
     $('resetConfirmModal').classList.add('hidden');
     $('drillPickerModal').classList.add('hidden');
+    $('sheetsHubScreen').classList.add('hidden');
+    $('sheetsReaderScreen').classList.add('hidden');
     miniIdeModal.classList.add('hidden');
     $('levelError').textContent = '';
     levelScreen.classList.remove('hidden');
     workspace.classList.add('hidden');
     resultScreen.classList.add('hidden');
     $('homeAuthBar').classList.remove('hidden');
+    $('topSheetsBtn').classList.add('hidden');
     $('startDrillTopBtn').classList.add('hidden');
     $('backupBtn').classList.remove('hidden');
     $('miniIdeBtn').classList.remove('hidden');
@@ -4698,10 +4998,13 @@
     miniIdeModal.classList.add('hidden');
     workspace.classList.add('hidden');
     levelScreen.classList.add('hidden');
+    $('sheetsHubScreen').classList.add('hidden');
+    $('sheetsReaderScreen').classList.add('hidden');
     authGateScreen.classList.add('hidden');
     topbar.classList.remove('hidden');
     resultScreen.classList.remove('hidden');
     $('homeAuthBar').classList.add('hidden');
+    $('topSheetsBtn').classList.remove('hidden');
     $('startDrillTopBtn').classList.remove('hidden');
     $('backupBtn').classList.remove('hidden');
     $('miniIdeBtn').classList.remove('hidden');
@@ -4769,12 +5072,15 @@
     authGateScreen.classList.add('hidden');
     topbar.classList.remove('hidden');
     levelScreen.classList.add('hidden');
+    $('sheetsHubScreen').classList.add('hidden');
+    $('sheetsReaderScreen').classList.add('hidden');
     resultScreen.classList.add('hidden');
     $('drillPickerModal').classList.add('hidden');
     workspace.classList.remove('hidden');
     workspace.classList.remove('drill-mode');
     workspace.classList.add('sidebar-collapsed');
     $('homeAuthBar').classList.add('hidden');
+    $('topSheetsBtn').classList.remove('hidden');
     $('startDrillTopBtn').classList.remove('hidden');
     $('backupBtn').classList.remove('hidden');
     $('miniIdeBtn').classList.remove('hidden');
@@ -4824,11 +5130,14 @@
     authGateScreen.classList.add('hidden');
     topbar.classList.remove('hidden');
     levelScreen.classList.add('hidden');
+    $('sheetsHubScreen').classList.add('hidden');
+    $('sheetsReaderScreen').classList.add('hidden');
     resultScreen.classList.add('hidden');
     miniIdeModal.classList.add('hidden');
     workspace.classList.remove('hidden');
     workspace.classList.add('drill-mode');
     $('homeAuthBar').classList.add('hidden');
+    $('topSheetsBtn').classList.add('hidden');
     $('startDrillTopBtn').classList.add('hidden');
     $('backupBtn').classList.add('hidden');
     $('backupModal').classList.add('hidden');
@@ -6114,6 +6423,321 @@
     };
   })();
 
+  (() => {
+    const hubScreen = $('sheetsHubScreen');
+    const readerScreen = $('sheetsReaderScreen');
+    const hubGrid = $('bsHubGrid');
+    const sideTopicEl = $('bsSideTopic');
+    const listEl = $('bsList');
+    const readerEl = $('bsReader');
+
+    let topics = null;
+    let sheets = null;
+    let activeTopicId = null;
+    let activeId = null;
+    let loading = null;
+
+    function renderBsBlocks(md) {
+      const blocks = [];
+      const langTokens = [];
+      const codeTokens = [];
+      const svgTokens = [];
+
+      let src = String(md || '').replace(/\r\n/g, '\n');
+      src = src.replace(/:::lang\[([^\]]*)\]\n([\s\S]*?)\n:::/g, (_, lbl, body) => {
+        langTokens.push({ lbl: lbl.trim() || 'Language-specific', body: body.trim() });
+        return `\n@@BSLANG${langTokens.length - 1}@@\n`;
+      });
+      src = src.replace(/<svg\b[\s\S]*?<\/svg>/gi, m => {
+        svgTokens.push(m);
+        return `\n@@BSSVG${svgTokens.length - 1}@@\n`;
+      });
+      src = src.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+        codeTokens.push({ lang: (lang || 'pseudocode').trim(), code: code.replace(/\n$/, '') });
+        return `\n@@BSCODE${codeTokens.length - 1}@@\n`;
+      });
+
+      const chunks = src.split(/\n{2,}/);
+      for (const raw of chunks) {
+        const chunk = raw.trim();
+        if (!chunk) continue;
+        let m;
+        if ((m = chunk.match(/^@@BSLANG(\d+)@@$/))) {
+          const item = langTokens[Number(m[1])];
+          blocks.push(
+            `<div class="bs-lang-box">` +
+            `<div class="bs-lang-hdr"><span class="bs-lang-pill">${escapeHtml(item.lbl)}</span><span class="bs-lang-skip">Language-specific · skip for pseudocode</span></div>` +
+            `<div class="bs-lang-body">${renderBsBlocks(item.body)}</div>` +
+            `</div>`
+          );
+          continue;
+        }
+        if ((m = chunk.match(/^@@BSSVG(\d+)@@$/))) {
+          blocks.push(svgTokens[Number(m[1])]);
+          continue;
+        }
+        if ((m = chunk.match(/^@@BSCODE(\d+)@@$/))) {
+          const item = codeTokens[Number(m[1])];
+          const hdr = item.lang === 'pseudo' ? 'Pseudocode' : item.lang.toUpperCase();
+          blocks.push(`<div class="bs-pseudo"><div class="bs-pseudo-hdr">${escapeHtml(hdr)}</div><pre>${escapeHtml(item.code)}</pre></div>`);
+          continue;
+        }
+        const tbl = tryRenderPipeTable(chunk);
+        if (tbl) { blocks.push(tbl); continue; }
+
+        const lines = chunk.split('\n');
+        let i = 0;
+        while (i < lines.length) {
+          const ln = lines[i].trim();
+          if (!ln) { i++; continue; }
+          if ((m = ln.match(/^@@BSLANG(\d+)@@$/))) {
+            const item = langTokens[Number(m[1])];
+            blocks.push(
+              `<div class="bs-lang-box">` +
+              `<div class="bs-lang-hdr"><span class="bs-lang-pill">${escapeHtml(item.lbl)}</span><span class="bs-lang-skip">Language-specific · skip for pseudocode</span></div>` +
+              `<div class="bs-lang-body">${renderBsBlocks(item.body)}</div>` +
+              `</div>`
+            );
+            i++; continue;
+          }
+          if ((m = ln.match(/^@@BSSVG(\d+)@@$/))) { blocks.push(svgTokens[Number(m[1])]); i++; continue; }
+          if ((m = ln.match(/^@@BSCODE(\d+)@@$/))) {
+            const item = codeTokens[Number(m[1])];
+            const hdr = item.lang === 'pseudo' ? 'Pseudocode' : item.lang.toUpperCase();
+            blocks.push(`<div class="bs-pseudo"><div class="bs-pseudo-hdr">${escapeHtml(hdr)}</div><pre>${escapeHtml(item.code)}</pre></div>`);
+            i++; continue;
+          }
+          if ((m = ln.match(/^#{1,3}\s+(.+)$/))) {
+            blocks.push(`<h3>${formatInline(m[1].trim())}</h3>`);
+            i++; continue;
+          }
+          if (/^[-*]\s+/.test(ln)) {
+            const items = [];
+            while (i < lines.length && /^[-*]\s+/.test(lines[i].trim())) {
+              items.push(`<li>${formatInline(lines[i].trim().replace(/^[-*]\s+/, ''))}</li>`);
+              i++;
+            }
+            blocks.push(`<ul>${items.join('')}</ul>`);
+            continue;
+          }
+          if (/^\d+\.\s+/.test(ln)) {
+            const items = [];
+            while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+              items.push(`<li>${formatInline(lines[i].trim().replace(/^\d+\.\s+/, ''))}</li>`);
+              i++;
+            }
+            blocks.push(`<ol>${items.join('')}</ol>`);
+            continue;
+          }
+          const para = [];
+          while (i < lines.length) {
+            const cur = lines[i].trim();
+            if (!cur || /^#{1,3}\s+/.test(cur) || /^[-*]\s+/.test(cur) || /^\d+\.\s+/.test(cur) || /^@@BS(LANG|SVG|CODE)\d+@@$/.test(cur)) break;
+            para.push(cur);
+            i++;
+          }
+          if (para.length) blocks.push(`<p>${formatInline(para.join(' '))}</p>`);
+        }
+      }
+      return blocks.join('\n');
+    }
+
+    function topicById(tid) {
+      return (topics || []).find(t => t.id === tid) || null;
+    }
+
+    function sheetsForTopic(tid) {
+      return (sheets || []).filter(s => s.topic === tid);
+    }
+
+    function applySheetsTopbar(tagText) {
+      stopDrillWatchers();
+      try { window.axiomSetFullscreen(false); } catch (_) {}
+      authGateScreen.classList.add('hidden');
+      topbar.classList.remove('hidden');
+      settingsPopover.classList.add('hidden');
+      judgeModal.classList.add('hidden');
+      $('fsWarnModal').classList.add('hidden');
+      $('resetConfirmModal').classList.add('hidden');
+      $('drillPickerModal').classList.add('hidden');
+      miniIdeModal.classList.add('hidden');
+      levelScreen.classList.add('hidden');
+      workspace.classList.add('hidden');
+      resultScreen.classList.add('hidden');
+      $('homeAuthBar').classList.add('hidden');
+      $('topSheetsBtn').classList.add('hidden');
+      $('startDrillTopBtn').classList.add('hidden');
+      $('backupBtn').classList.remove('hidden');
+      $('miniIdeBtn').classList.remove('hidden');
+      $('toggleSidebarBtn').classList.add('hidden');
+      $('timerText').classList.add('hidden');
+      $('progressText').classList.add('hidden');
+      $('endDrillBtn').classList.add('hidden');
+      $('levelsBtn').classList.remove('hidden');
+      $('levelTag').textContent = tagText;
+      $('levelTag').classList.remove('hidden');
+    }
+
+    function renderHub() {
+      if (!topics || !topics.length) {
+        hubGrid.innerHTML = '<div class="bs-empty">No topics found.</div>';
+        return;
+      }
+      hubGrid.innerHTML = '';
+      for (const t of topics) {
+        const card = document.createElement('div');
+        card.className = 'level-card';
+        card.setAttribute('role', 'button');
+        card.setAttribute('tabindex', '0');
+        const cntLabel = t.count === 1 ? '1 sheet' : `${t.count} sheets`;
+        card.innerHTML =
+          `<div class="level-card-top">` +
+            `<span class="level-card-code">${escapeHtml(t.code)}</span>` +
+            `<span class="level-card-prog">${escapeHtml(cntLabel)}</span>` +
+          `</div>` +
+          `<div class="level-card-title">${escapeHtml(t.title)}</div>` +
+          `<div class="level-card-sub">${escapeHtml(t.subtitle || '')}</div>`;
+        card.onclick = () => openBriefCategory(t.id, null, false);
+        card.onkeydown = e => {
+          if ((e.key === 'Enter' || e.key === ' ') && e.target === card) {
+            e.preventDefault();
+            openBriefCategory(t.id, null, false);
+          }
+        };
+        hubGrid.appendChild(card);
+      }
+    }
+
+    function selectSheet(id, skipSync = false) {
+      const pool = sheetsForTopic(activeTopicId);
+      if (!pool.length) {
+        readerEl.innerHTML = '<div class="bs-empty">No sheets in this topic.</div>';
+        return;
+      }
+      const sh = pool.find(s => s.id === id) || pool[0];
+      activeId = sh.id;
+      state.bsCat = activeTopicId;
+      state.bsSheetId = activeId;
+      const idx = pool.findIndex(s => s.id === activeId);
+      const prevSh = idx > 0 ? pool[idx - 1] : null;
+      const nextSh = idx < pool.length - 1 ? pool[idx + 1] : null;
+
+      listEl.querySelectorAll('.bs-item').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.id === activeId);
+      });
+
+      const tObj = topicById(activeTopicId);
+      const tLabel = tObj ? `${tObj.code} · ${tObj.title}` : activeTopicId;
+      readerEl.innerHTML =
+        `<div class="bs-reader-bar">` +
+          `<div class="bs-reader-meta">${escapeHtml(tLabel)}</div>` +
+          `<button type="button" class="term-btn" id="bsPrintBtn" title="Print or save current sheet as PDF">Print / PDF</button>` +
+        `</div>` +
+        `<h2 class="bs-doc-title">${escapeHtml(sh.num)} · ${escapeHtml(sh.title)}</h2>` +
+        `<div class="bs-doc-sub">${escapeHtml(sh.subtitle || '')}</div>` +
+        renderBsBlocks(sh.body || '') +
+        `<div class="bs-nav-row">` +
+          (prevSh ? `<button type="button" class="term-btn" id="bsPrevBtn">&larr; ${escapeHtml(prevSh.num)} ${escapeHtml(prevSh.title)}</button>` : `<span></span>`) +
+          (nextSh ? `<button type="button" class="term-btn" id="bsNextBtn">${escapeHtml(nextSh.num)} ${escapeHtml(nextSh.title)} &rarr;</button>` : `<span></span>`) +
+        `</div>`;
+
+      const printBtn = $('bsPrintBtn');
+      if (printBtn) printBtn.onclick = () => window.print();
+      const prevBtn = $('bsPrevBtn');
+      if (prevBtn) prevBtn.onclick = () => selectSheet(prevSh.id, false);
+      const nextBtn = $('bsNextBtn');
+      if (nextBtn) nextBtn.onclick = () => selectSheet(nextSh.id, false);
+      readerEl.scrollTop = 0;
+      if (!skipSync) syncHash(false);
+    }
+
+    function renderList() {
+      const pool = sheetsForTopic(activeTopicId);
+      if (!pool.length) {
+        listEl.innerHTML = '<div class="bs-empty">No sheets.</div>';
+        return;
+      }
+      listEl.innerHTML = pool.map(s =>
+        `<button type="button" class="${s.id === activeId ? 'bs-item active' : 'bs-item'}" data-id="${escapeHtml(s.id)}">` +
+          `<span class="bs-item-num">${escapeHtml(s.num)}</span>` +
+          `<span>${escapeHtml(s.title)}</span>` +
+        `</button>`
+      ).join('');
+      listEl.querySelectorAll('.bs-item').forEach(btn => {
+        btn.onclick = () => selectSheet(btn.dataset.id, false);
+      });
+    }
+
+    async function loadSheets() {
+      if (topics && sheets) return;
+      if (loading) return loading;
+      loading = fetch('./data/sheets.json', { cache: 'no-cache' })
+        .then(r => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
+        })
+        .then(data => {
+          topics = Array.isArray(data && data.topics) ? data.topics : [];
+          sheets = Array.isArray(data && data.sheets) ? data.sheets : [];
+        })
+        .catch(err => {
+          loading = null;
+          throw err;
+        });
+      return loading;
+    }
+
+    async function openBriefHub(skipSync = false) {
+      if (state.mode === 'drill') return;
+      state.mode = 'sheets-hub';
+      applySheetsTopbar('LEVEL -1');
+      readerScreen.classList.add('hidden');
+      hubScreen.classList.remove('hidden');
+      try {
+        await loadSheets();
+        renderHub();
+      } catch (err) {
+        hubGrid.innerHTML = `<div class="bs-empty">Could not load topics: ${escapeHtml(err && err.message ? err.message : String(err))}</div>`;
+      }
+      if (!skipSync) syncHash(false);
+    }
+
+    async function openBriefCategory(topicId, sheetId = null, skipSync = false) {
+      if (state.mode === 'drill') return;
+      state.mode = 'sheets-read';
+      hubScreen.classList.add('hidden');
+      readerScreen.classList.remove('hidden');
+      try {
+        await loadSheets();
+        const tObj = topicById(topicId) || (topics && topics[0]);
+        if (!tObj) {
+          readerEl.innerHTML = '<div class="bs-empty">No topics found.</div>';
+          return;
+        }
+        activeTopicId = tObj.id;
+        state.bsCat = activeTopicId;
+        applySheetsTopbar(`LEVEL -1 · ${tObj.title.toUpperCase()}`);
+        hubScreen.classList.add('hidden');
+        readerScreen.classList.remove('hidden');
+        sideTopicEl.textContent = tObj.title;
+        const pool = sheetsForTopic(activeTopicId);
+        activeId = (sheetId && pool.some(s => s.id === sheetId)) ? sheetId : (pool[0] ? pool[0].id : null);
+        renderList();
+        if (pool.length) selectSheet(activeId, skipSync);
+        else readerEl.innerHTML = '<div class="bs-empty">No sheets in this topic.</div>';
+      } catch (err) {
+        readerEl.innerHTML = `<div class="bs-empty">Could not load topic: ${escapeHtml(err && err.message ? err.message : String(err))}</div>`;
+      }
+    }
+
+    window.openBriefHub = openBriefHub;
+    window.openBriefCategory = openBriefCategory;
+
+    $('homeSheetsBtn').onclick = () => openBriefHub(false);
+    $('topSheetsBtn').onclick = () => openBriefHub(false);
+    $('bsHubBackBtn').onclick = () => openBriefHub(false);
+  })();
+
   (async () => {
     await loadSavedState();
     applyIdeSettings();
@@ -6125,7 +6749,7 @@
       } catch (_) {}
     }
     const rawHash = (location.hash || '').replace(/^#/, '');
-    const isDeepRoute = /^\/?(l[0-7])(?:\/(practice)(?:\/(\d+)(?:\/(solution))?)?)?\/?$/i.test(rawHash);
+    const isDeepRoute = /^\/?(l-1(?:\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)?)?|l[0-7](?:\/(practice)(?:\/(\d+)(?:\/(solution))?)?)?)\/?$/i.test(rawHash);
     let gateEntered = false;
     try { gateEntered = sessionStorage.getItem('disce_gate_entered') === '1'; } catch (_) {}
 
