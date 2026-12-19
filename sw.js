@@ -1,4 +1,4 @@
-const APP_CACHE = 'disce-app-e18fd08b';
+const APP_CACHE = 'disce-app-e89aebff';
 const PACK_CACHE = 'disce-lang-packs';
 
 const ASSETS = [
@@ -15,6 +15,7 @@ const ASSETS = [
   './vendor/katex/katex.min.css',
   './vendor/katex/katex.min.js',
   './data/levels.json',
+  './data/sheets.json',
   './compiler/worker.js',
   './compiler/js_worker.js',
   './compiler/cpp_worker.js',

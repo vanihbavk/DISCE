@@ -27,22 +27,22 @@
 <style>
   :root {
     color-scheme: dark;
-    --bg: #161615;
-    --bg-elev: #1c1c1a;
-    --bg-active: #242320;
-    --fg: #e6dec8;
-    --fg-muted: #8d887a;
-    --fg-dim: #cfc7b2;
-    --border: #2c2b27;
-    --border-strong: #d8cfba;
-    --ide-bg: #161615;
-    --ide-fg: #e6dec8;
+    --bg: #181817;
+    --bg-elev: #1f1f1d;
+    --bg-active: #272623;
+    --fg: #b4ae9e;
+    --fg-muted: #787368;
+    --fg-dim: #9b9586;
+    --border: #2a2926;
+    --border-strong: #56534a;
+    --ide-bg: #181817;
+    --ide-fg: #b4ae9e;
     --ide-cur-line: #21201d;
-    --ide-sel: #1b3d2e;
-    --ide-ln: #636056;
-    --ide-green: #48c98a;
-    --ide-green-muted: #5d9b79;
-    --ide-dim: #cfc7b2;
+    --ide-sel: #22352b;
+    --ide-ln: #5b584f;
+    --ide-green: #528a6c;
+    --ide-green-muted: #457058;
+    --ide-dim: #9b9586;
     --ide-font-size-base: 11pt;
     --ide-font-size: 11pt;
     --ide-tab-size: 4;
@@ -2059,7 +2059,139 @@
   .drill-top-btn:hover { opacity: 0.88; transform: translateY(-0.5px); }
   .drill-top-btn svg { width: 13px; height: 13px; flex-shrink: 0; }
 
-  /* Brief Sheets (LEVEL -1) — Minimalist topic grid + topic-scoped index sidebar */
+  /* Brief Sheets (LEVEL -1) — Minimalist B/W hub, omnipresent Search..., topic-scoped sidebar */
+  .bs-global-bar {
+    flex-shrink: 0;
+    display: flex;
+    justify-content: center;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+    position: relative;
+    z-index: 40;
+  }
+  .bs-search-box {
+    position: relative;
+    width: min(460px, 100%);
+  }
+  .bs-search-input {
+    width: 100%;
+    background: var(--bg-subtle);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    padding: 7px 12px;
+    font-family: 'Skinny Mono', monospace;
+    font-size: 12.5px;
+    border-radius: 3px;
+    outline: none;
+    transition: border-color 0.12s;
+  }
+  .bs-search-input:focus { border-color: var(--fg); }
+  .bs-search-drop {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    max-height: 360px;
+    overflow-y: auto;
+    background: var(--bg);
+    border: 1px solid var(--border-strong);
+    border-radius: 3px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    z-index: 60;
+  }
+  .bs-search-hit {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--border);
+    color: var(--fg);
+    padding: 8px 12px;
+    cursor: pointer;
+    font-family: 'Skinny Mono', monospace;
+    font-size: 12px;
+  }
+  .bs-search-hit:last-child { border-bottom: none; }
+  .bs-search-hit:hover { background: rgba(127, 127, 127, 0.12); }
+  .bs-search-hit-sub {
+    font-size: 10.5px;
+    color: var(--fg-muted);
+    white-space: nowrap;
+  }
+  .bs-sec-block { margin-bottom: 26px; }
+  .bs-sec-block:last-child { margin-bottom: 4px; }
+  .bs-sec-hdr {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+    margin: 0 0 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+  .bs-topic-card {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 15px 16px;
+    cursor: pointer;
+    transition: border-color 0.14s, transform 0.12s;
+    display: flex;
+    align-items: center;
+    min-height: 54px;
+  }
+  .bs-topic-card:hover { border-color: var(--fg); transform: translateY(-1px); }
+  .bs-topic-title {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--fg);
+    line-height: 1.35;
+  }
+  .bs-lang-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-top: 2px;
+  }
+  .bs-lf-btn {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--fg-muted);
+    font-family: 'Skinny Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    padding: 2px 6px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: all 0.12s;
+  }
+  .bs-lf-btn:hover { color: var(--fg); border-color: var(--border-strong); }
+  .bs-lf-btn.active {
+    background: var(--fg);
+    border-color: var(--fg);
+    color: var(--bg);
+    font-weight: 700;
+  }
+  .bs-lang-tag {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+    border: 1px solid var(--border);
+    padding: 1px 4px;
+    border-radius: 2px;
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+  .bs-item.active .bs-lang-tag { color: var(--fg); border-color: var(--border-strong); }
   .bs-screen {
     flex: 1;
     min-height: 0;
@@ -2217,6 +2349,28 @@
     padding: 1px 5px;
     border-radius: 2px;
     font-size: 0.92em;
+  }
+  .bs-reader .expl-table-wrap {
+    overflow-x: visible;
+    max-width: 100%;
+  }
+  .bs-reader .expl-table {
+    width: 100%;
+    table-layout: auto;
+    font-size: 11.8px;
+  }
+  .bs-reader .expl-table th,
+  .bs-reader .expl-table td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    padding: 7px 9px;
+    vertical-align: top;
+    line-height: 1.45;
+  }
+  .bs-reader .expl-table th {
+    color: var(--fg);
+    background: var(--bg-subtle);
   }
   .bs-pseudo {
     margin: 10px 0 14px;
@@ -2759,9 +2913,16 @@
     </div>
   </section>
 
+  <div class="bs-global-bar hidden" id="bsGlobalBar">
+    <div class="bs-search-box">
+      <input type="text" class="bs-search-input" id="bsGlobalSearch" placeholder="Search..." autocomplete="off" aria-label="Search Level -1">
+      <div class="bs-search-drop hidden" id="bsSearchDrop"></div>
+    </div>
+  </div>
+
   <section class="level-screen hidden" id="sheetsHubScreen">
     <div class="level-wrap">
-      <div class="level-grid" id="bsHubGrid"></div>
+      <div id="bsHubGrid"></div>
     </div>
   </section>
 
@@ -2770,6 +2931,7 @@
       <div class="bs-side-top">
         <button type="button" class="bs-back-btn" id="bsHubBackBtn">&larr; Topics</button>
         <div class="bs-side-topic" id="bsSideTopic"></div>
+        <div class="bs-lang-filter" id="bsLangFilter"></div>
       </div>
       <div class="bs-list" id="bsList"></div>
     </aside>
@@ -4785,7 +4947,6 @@
           </div>
         </div>
         <div class="level-card-title">${escapeHtml(lvl.title)}</div>
-        ${lvl.subtitle ? `<div class="level-card-sub">${escapeHtml(lvl.subtitle)}</div>` : ''}
         ${hasPb ? `<div class="level-card-footer"><span></span><span class="level-card-best${underTarget ? ' under' : ''}">Best (${langBadge}): ${escapeHtml(formatCompactTime(pb))}${underTarget ? ' ✓' : ''}</span></div>` : ''}
       `;
       const resetBtn = card.querySelector('.level-reset-btn');
@@ -4804,7 +4965,7 @@
     });
   }
 
-  const SHEETS_ENABLED = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  const SHEETS_ENABLED = true;
   let isApplyingRoute = false;
   function syncHash(replace = false) {
     if (isApplyingRoute) return;
@@ -4929,6 +5090,7 @@
     levelScreen.classList.add('hidden');
     $('sheetsHubScreen').classList.add('hidden');
     $('sheetsReaderScreen').classList.add('hidden');
+    $('bsGlobalBar').classList.add('hidden');
     workspace.classList.add('hidden');
     resultScreen.classList.add('hidden');
     authGateScreen.classList.remove('hidden');
@@ -4955,6 +5117,7 @@
     $('drillPickerModal').classList.add('hidden');
     $('sheetsHubScreen').classList.add('hidden');
     $('sheetsReaderScreen').classList.add('hidden');
+    $('bsGlobalBar').classList.add('hidden');
     miniIdeModal.classList.add('hidden');
     $('levelError').textContent = '';
     levelScreen.classList.remove('hidden');
@@ -5008,6 +5171,7 @@
     levelScreen.classList.add('hidden');
     $('sheetsHubScreen').classList.add('hidden');
     $('sheetsReaderScreen').classList.add('hidden');
+    $('bsGlobalBar').classList.add('hidden');
     authGateScreen.classList.add('hidden');
     topbar.classList.remove('hidden');
     resultScreen.classList.remove('hidden');
@@ -5082,6 +5246,7 @@
     levelScreen.classList.add('hidden');
     $('sheetsHubScreen').classList.add('hidden');
     $('sheetsReaderScreen').classList.add('hidden');
+    $('bsGlobalBar').classList.add('hidden');
     resultScreen.classList.add('hidden');
     $('drillPickerModal').classList.add('hidden');
     workspace.classList.remove('hidden');
@@ -5140,6 +5305,7 @@
     levelScreen.classList.add('hidden');
     $('sheetsHubScreen').classList.add('hidden');
     $('sheetsReaderScreen').classList.add('hidden');
+    $('bsGlobalBar').classList.add('hidden');
     resultScreen.classList.add('hidden');
     miniIdeModal.classList.add('hidden');
     workspace.classList.remove('hidden');
@@ -6434,16 +6600,47 @@
   (() => {
     const hubScreen = $('sheetsHubScreen');
     const readerScreen = $('sheetsReaderScreen');
+    const globalBar = $('bsGlobalBar');
+    const searchInput = $('bsGlobalSearch');
+    const searchDrop = $('bsSearchDrop');
     const hubGrid = $('bsHubGrid');
     const sideTopicEl = $('bsSideTopic');
+    const langFilterEl = $('bsLangFilter');
     const listEl = $('bsList');
     const readerEl = $('bsReader');
 
+    let sections = null;
     let topics = null;
     let sheets = null;
     let activeTopicId = null;
     let activeId = null;
+    let activeLang = 'all';
     let loading = null;
+
+    const LANG_LABELS = { c: 'C', cpp: 'C++', 'c/cpp': 'C/C++', java: 'JAVA', py: 'PY', js: 'JS' };
+    const LANG_FILTERS = [
+      { id: 'all', lbl: 'All' },
+      { id: 'c', lbl: 'C' },
+      { id: 'cpp', lbl: 'C++' },
+      { id: 'java', lbl: 'Java' },
+      { id: 'py', lbl: 'Py' },
+      { id: 'js', lbl: 'JS' },
+    ];
+
+    function sheetMatchesLang(sh, lf) {
+      if (!lf || lf === 'all') return true;
+      const l = (sh.lang || 'pseudo').toLowerCase();
+      if (l === 'pseudo') return true;
+      if (l === lf) return true;
+      if (l === 'c/cpp' && (lf === 'c' || lf === 'cpp')) return true;
+      return false;
+    }
+
+    function langTagHtml(lang) {
+      const l = (lang || 'pseudo').toLowerCase();
+      if (l === 'pseudo' || !LANG_LABELS[l]) return '';
+      return `<span class="bs-lang-tag">${escapeHtml(LANG_LABELS[l])}</span>`;
+    }
 
     function renderBsBlocks(md) {
       const blocks = [];
@@ -6554,8 +6751,10 @@
       return (topics || []).find(t => t.id === tid) || null;
     }
 
-    function sheetsForTopic(tid) {
-      return (sheets || []).filter(s => s.topic === tid);
+    function sheetsForTopic(tid, applyFilter = true) {
+      const all = (sheets || []).filter(s => s.topic === tid);
+      if (!applyFilter) return all;
+      return all.filter(s => sheetMatchesLang(s, activeLang));
     }
 
     function applySheetsTopbar(tagText) {
@@ -6584,6 +6783,8 @@
       $('levelsBtn').classList.remove('hidden');
       $('levelTag').textContent = tagText;
       $('levelTag').classList.remove('hidden');
+      if (SHEETS_ENABLED) globalBar.classList.remove('hidden');
+      else globalBar.classList.add('hidden');
     }
 
     function renderHub() {
@@ -6592,34 +6793,70 @@
         return;
       }
       hubGrid.innerHTML = '';
-      for (const t of topics) {
-        const card = document.createElement('div');
-        card.className = 'level-card';
-        card.setAttribute('role', 'button');
-        card.setAttribute('tabindex', '0');
-        const cntLabel = t.count === 1 ? '1 sheet' : `${t.count} sheets`;
-        card.innerHTML =
-          `<div class="level-card-top">` +
-            `<span class="level-card-code">${escapeHtml(t.code)}</span>` +
-            `<span class="level-card-prog">${escapeHtml(cntLabel)}</span>` +
-          `</div>` +
-          `<div class="level-card-title">${escapeHtml(t.title)}</div>` +
-          `<div class="level-card-sub">${escapeHtml(t.subtitle || '')}</div>`;
-        card.onclick = () => openBriefCategory(t.id, null, false);
-        card.onkeydown = e => {
-          if ((e.key === 'Enter' || e.key === ' ') && e.target === card) {
-            e.preventDefault();
-            openBriefCategory(t.id, null, false);
-          }
-        };
-        hubGrid.appendChild(card);
+      const secList = (sections && sections.length)
+        ? sections
+        : [...new Set(topics.map(t => t.section || 'Foundations'))];
+
+      for (const secName of secList) {
+        const secTopics = topics.filter(t => (t.section || 'Foundations') === secName);
+        if (!secTopics.length) continue;
+        const block = document.createElement('div');
+        block.className = 'bs-sec-block';
+        const hdr = document.createElement('div');
+        hdr.className = 'bs-sec-hdr';
+        hdr.textContent = secName;
+        block.appendChild(hdr);
+        const grid = document.createElement('div');
+        grid.className = 'level-grid';
+        for (const t of secTopics) {
+          const card = document.createElement('div');
+          card.className = 'bs-topic-card';
+          card.setAttribute('role', 'button');
+          card.setAttribute('tabindex', '0');
+          card.innerHTML = `<div class="bs-topic-title">${escapeHtml(t.title)}</div>`;
+          card.onclick = () => openBriefCategory(t.id, null, false);
+          card.onkeydown = e => {
+            if ((e.key === 'Enter' || e.key === ' ') && e.target === card) {
+              e.preventDefault();
+              openBriefCategory(t.id, null, false);
+            }
+          };
+          grid.appendChild(card);
+        }
+        block.appendChild(grid);
+        hubGrid.appendChild(block);
       }
     }
 
+    function renderLangFilter() {
+      const allTopicSheets = sheetsForTopic(activeTopicId, false);
+      const hasLangSpecific = allTopicSheets.some(s => (s.lang || 'pseudo') !== 'pseudo');
+      if (!hasLangSpecific) {
+        langFilterEl.innerHTML = '';
+        langFilterEl.classList.add('hidden');
+        return;
+      }
+      langFilterEl.classList.remove('hidden');
+      langFilterEl.innerHTML = LANG_FILTERS.map(f =>
+        `<button type="button" class="bs-lf-btn${activeLang === f.id ? ' active' : ''}" data-lf="${f.id}">${f.lbl}</button>`
+      ).join('');
+      langFilterEl.querySelectorAll('.bs-lf-btn').forEach(btn => {
+        btn.onclick = () => {
+          activeLang = btn.dataset.lf;
+          renderLangFilter();
+          renderList();
+          const pool = sheetsForTopic(activeTopicId, true);
+          if (pool.length && !pool.some(s => s.id === activeId)) {
+            selectSheet(pool[0].id, false);
+          }
+        };
+      });
+    }
+
     function selectSheet(id, skipSync = false) {
-      const pool = sheetsForTopic(activeTopicId);
+      const pool = sheetsForTopic(activeTopicId, true);
       if (!pool.length) {
-        readerEl.innerHTML = '<div class="bs-empty">No sheets in this topic.</div>';
+        readerEl.innerHTML = '<div class="bs-empty">No sheets match this filter.</div>';
         return;
       }
       const sh = pool.find(s => s.id === id) || pool[0];
@@ -6635,18 +6872,19 @@
       });
 
       const tObj = topicById(activeTopicId);
-      const tLabel = tObj ? `${tObj.code} · ${tObj.title}` : activeTopicId;
+      const tLabel = tObj ? tObj.title : activeTopicId;
+      const lTag = langTagHtml(sh.lang);
       readerEl.innerHTML =
         `<div class="bs-reader-bar">` +
-          `<div class="bs-reader-meta">${escapeHtml(tLabel)}</div>` +
+          `<div class="bs-reader-meta">${escapeHtml(tLabel)}${lTag ? ' ' + lTag : ''}</div>` +
           `<button type="button" class="term-btn" id="bsPrintBtn" title="Print or save current sheet as PDF">Print / PDF</button>` +
         `</div>` +
-        `<h2 class="bs-doc-title">${escapeHtml(sh.num)} · ${escapeHtml(sh.title)}</h2>` +
-        `<div class="bs-doc-sub">${escapeHtml(sh.subtitle || '')}</div>` +
+        `<h2 class="bs-doc-title">${escapeHtml(sh.title)}</h2>` +
+        (sh.subtitle ? `<div class="bs-doc-sub">${escapeHtml(sh.subtitle)}</div>` : '') +
         renderBsBlocks(sh.body || '') +
         `<div class="bs-nav-row">` +
-          (prevSh ? `<button type="button" class="term-btn" id="bsPrevBtn">&larr; ${escapeHtml(prevSh.num)} ${escapeHtml(prevSh.title)}</button>` : `<span></span>`) +
-          (nextSh ? `<button type="button" class="term-btn" id="bsNextBtn">${escapeHtml(nextSh.num)} ${escapeHtml(nextSh.title)} &rarr;</button>` : `<span></span>`) +
+          (prevSh ? `<button type="button" class="term-btn" id="bsPrevBtn">&larr; ${escapeHtml(prevSh.title)}</button>` : `<span></span>`) +
+          (nextSh ? `<button type="button" class="term-btn" id="bsNextBtn">${escapeHtml(nextSh.title)} &rarr;</button>` : `<span></span>`) +
         `</div>`;
 
       const printBtn = $('bsPrintBtn');
@@ -6660,19 +6898,59 @@
     }
 
     function renderList() {
-      const pool = sheetsForTopic(activeTopicId);
+      const pool = sheetsForTopic(activeTopicId, true);
       if (!pool.length) {
-        listEl.innerHTML = '<div class="bs-empty">No sheets.</div>';
+        listEl.innerHTML = '<div class="bs-empty">No sheets for this language.</div>';
         return;
       }
       listEl.innerHTML = pool.map(s =>
         `<button type="button" class="${s.id === activeId ? 'bs-item active' : 'bs-item'}" data-id="${escapeHtml(s.id)}">` +
-          `<span class="bs-item-num">${escapeHtml(s.num)}</span>` +
           `<span>${escapeHtml(s.title)}</span>` +
+          langTagHtml(s.lang) +
         `</button>`
       ).join('');
       listEl.querySelectorAll('.bs-item').forEach(btn => {
         btn.onclick = () => selectSheet(btn.dataset.id, false);
+      });
+    }
+
+    function updateGlobalSearch() {
+      const q = (searchInput.value || '').trim().toLowerCase();
+      if (!q || !sheets || !topics) {
+        searchDrop.classList.add('hidden');
+        searchDrop.innerHTML = '';
+        return;
+      }
+      const hits = [];
+      for (const s of sheets) {
+        const tObj = topicById(s.topic);
+        const tTitle = tObj ? tObj.title : s.topic;
+        const hay = `${s.title} ${s.subtitle || ''} ${tTitle} ${s.lang || ''}`.toLowerCase();
+        if (hay.includes(q)) {
+          hits.push({ sheet: s, topicTitle: tTitle, score: s.title.toLowerCase().includes(q) ? 0 : 1 });
+        }
+      }
+      hits.sort((a, b) => a.score - b.score);
+      const top = hits.slice(0, 14);
+      if (!top.length) {
+        searchDrop.innerHTML = '<div class="bs-empty">No results.</div>';
+        searchDrop.classList.remove('hidden');
+        return;
+      }
+      searchDrop.innerHTML = top.map(h =>
+        `<button type="button" class="bs-search-hit" data-topic="${escapeHtml(h.sheet.topic)}" data-id="${escapeHtml(h.sheet.id)}">` +
+          `<span>${escapeHtml(h.sheet.title)}</span>` +
+          `<span class="bs-search-hit-sub">${escapeHtml(h.topicTitle)}${h.sheet.lang && h.sheet.lang !== 'pseudo' ? ' · ' + escapeHtml(LANG_LABELS[h.sheet.lang] || h.sheet.lang.toUpperCase()) : ''}</span>` +
+        `</button>`
+      ).join('');
+      searchDrop.classList.remove('hidden');
+      searchDrop.querySelectorAll('.bs-search-hit').forEach(btn => {
+        btn.onclick = () => {
+          searchInput.value = '';
+          searchDrop.classList.add('hidden');
+          activeLang = 'all';
+          openBriefCategory(btn.dataset.topic, btn.dataset.id, false);
+        };
       });
     }
 
@@ -6685,6 +6963,7 @@
           return r.json();
         })
         .then(data => {
+          sections = Array.isArray(data && data.sections) ? data.sections : [];
           topics = Array.isArray(data && data.topics) ? data.topics : [];
           sheets = Array.isArray(data && data.sheets) ? data.sheets : [];
         })
@@ -6740,7 +7019,12 @@
         hubScreen.classList.add('hidden');
         readerScreen.classList.remove('hidden');
         sideTopicEl.textContent = tObj.title;
-        const pool = sheetsForTopic(activeTopicId);
+        if (sheetId) {
+          const targetSh = (sheets || []).find(s => s.topic === activeTopicId && s.id === sheetId);
+          if (targetSh && !sheetMatchesLang(targetSh, activeLang)) activeLang = 'all';
+        }
+        renderLangFilter();
+        const pool = sheetsForTopic(activeTopicId, true);
         activeId = (sheetId && pool.some(s => s.id === sheetId)) ? sheetId : (pool[0] ? pool[0].id : null);
         renderList();
         if (pool.length) selectSheet(activeId, skipSync);
@@ -6756,6 +7040,11 @@
     $('homeSheetsBtn').onclick = () => openBriefHub(false);
     $('topSheetsBtn').onclick = () => openBriefHub(false);
     $('bsHubBackBtn').onclick = () => openBriefHub(false);
+    searchInput.oninput = updateGlobalSearch;
+    searchInput.onfocus = updateGlobalSearch;
+    document.addEventListener('click', e => {
+      if (!e.target.closest('.bs-search-box')) searchDrop.classList.add('hidden');
+    });
   })();
 
   (async () => {
