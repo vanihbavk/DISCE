@@ -8816,12 +8816,15 @@
         b.classList.toggle('active', hideOptional);
         b.setAttribute('aria-checked', hideOptional ? 'true' : 'false');
       }
-      if (hideOptSideBtn) {
-        const hasOpt = activeTopicId
-          ? sheetsForTopic(activeTopicId, false).some(s => !!s.optional)
-          : false;
-        hideOptSideBtn.classList.toggle('hidden', !hasOpt);
-      }
+      const inReader = state.mode === 'sheets-read' && !readerScreen.classList.contains('hidden');
+      const sideOpen = inReader && !readerScreen.classList.contains('bs-sidebar-collapsed');
+      const hasOpt = activeTopicId
+        ? sheetsForTopic(activeTopicId, false).some(s => !!s.optional)
+        : false;
+      const showSide = inReader && sideOpen && hasOpt;
+      const showGlobal = !inReader || (!sideOpen && hasOpt);
+      if (hideOptSideBtn) hideOptSideBtn.classList.toggle('hidden', !showSide);
+      if (hideOptGlobalBtn) hideOptGlobalBtn.classList.toggle('hidden', !showGlobal);
     }
 
     function toggleHideOptional() {
@@ -9120,6 +9123,7 @@
         mob.classList.toggle('active', open);
         mob.setAttribute('aria-expanded', open ? 'true' : 'false');
       }
+      syncHideOptionalUI();
     }
 
     function toggleBsSidebar() {
