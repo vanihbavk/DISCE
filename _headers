@@ -1,0 +1,53 @@
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+
+/
+  Cache-Control: no-cache
+
+/index.html
+  Cache-Control: no-cache
+
+/manifest.json
+  Cache-Control: no-cache
+
+/privacy.html
+  Cache-Control: no-cache
+
+/terms.html
+  Cache-Control: no-cache
+
+/sw.js
+  Cache-Control: no-cache
+
+/bridge.js
+  Cache-Control: no-cache
+
+/compiler/*.js
+  Cache-Control: no-cache
+
+/compiler/tests/*
+  Cache-Control: no-cache
+
+/data/*
+  Cache-Control: no-cache
+
+/assets/fonts/fonts.css
+  Cache-Control: public, max-age=0, must-revalidate
+
+/assets/fonts/*.woff2
+  Cache-Control: public, max-age=31536000, immutable
+
+/vendor/katex/katex.min.css
+  Cache-Control: public, max-age=0, must-revalidate
+
+/vendor/katex/katex.min.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/vendor/katex/fonts/*.woff2
+  Cache-Control: public, max-age=31536000, immutable

@@ -1,0 +1,527 @@
+'use strict';
+
+importScripts('./worker_common.js');
+
+const {
+  MAX_STDOUT,
+  MAX_STDERR,
+  XOR_IN,
+  XOR_OUT,
+  ensureLevelTests,
+  createDriverLoader,
+  xorDecodeB64,
+  normalizeOutput,
+  shapeTestResult,
+  shapeCustomResult,
+} = self.DISCE_WORKER;
+
+const JAVA_WORKER_URL = 'https://cdn.jsdelivr.net/npm/@live-codes/java-wasm@0.1.0/dist/worker-java.js';
+const TEAVM_BASE_URL = 'https://cdn.jsdelivr.net/npm/@live-codes/java-wasm@0.1.0/dist/teavm/';
+
+const JAVA_PREAMBLE_LINES = [
+  'import java.util.*;',
+  'import java.util.stream.*;',
+  'import java.util.function.*;',
+  'import java.math.*;',
+  'import java.io.*;',
+  '',
+];
+const JAVA_PREAMBLE = JAVA_PREAMBLE_LINES.join('\n');
+const PREAMBLE_LINE_OFFSET = JAVA_PREAMBLE_LINES.length - 1;
+
+const ensureJavaDrivers = createDriverLoader('Java', './tests/lang/java');
+
+let runtimePromise = null;
+let cachedTestLevelId = null;
+let cachedTestQid = null;
+let cachedSingleSrc = null;
+let cachedRun0 = null;
+let cachedFreeSrc = null;
+
+function clearTestCache() {
+  cachedTestLevelId = null;
+  cachedTestQid = null;
+  cachedSingleSrc = null;
+  cachedRun0 = null;
+}
+
+function isTimeoutError(stderr) {
+  return /did not finish within/i.test(String(stderr || ''));
+}
+
+function ensureRuntime() {
+  if (runtimePromise) return runtimePromise;
+  runtimePromise = (async () => {
+    const res = await fetch(JAVA_WORKER_URL);
+    if (!res.ok) throw new Error(`Failed to fetch Java worker (${res.status})`);
+    const code = await res.text();
+    const blob = new Blob([code], { type: 'text/javascript' });
+    const blobUrl = URL.createObjectURL(blob);
+    let urlRevoked = false;
+    const revokeUrl = () => {
+      if (!urlRevoked) {
+        urlRevoked = true;
+        URL.revokeObjectURL(blobUrl);
+      }
+    };
+
+    let worker;
+    try {
+      worker = new Worker(blobUrl);
+    } catch (err) {
+      revokeUrl();
+      throw err;
+    }
+
+    let resolveInit = null;
+    let rejectInit = null;
+    const runQueue = [];
+    let activeRun = null;
+
+    const failAllPending = (err) => {
+      if (rejectInit) {
+        rejectInit(err);
+        resolveInit = null;
+        rejectInit = null;
+      }
+      if (activeRun) {
+        const done = activeRun.resolve;
+        activeRun = null;
+        done({ ok: false, stdout: '', stderr: err.message, exitCode: 1, timedOut: false, crashed: true });
+      }
+      while (runQueue.length > 0) {
+        const item = runQueue.shift();
+        item.resolve({ ok: false, stdout: '', stderr: err.message, exitCode: 1, timedOut: false, crashed: true });
+      }
+    };
+
+    const pumpQueue = () => {
+      if (activeRun || runQueue.length === 0) return;
+      activeRun = runQueue.shift();
+      worker.postMessage({
+        cmd: 'run',
+        source: activeRun.source,
+        input: activeRun.options.input ?? '',
+        mainClass: activeRun.options.mainClass || 'Main',
+        platform: 'posix',
+      });
+    };
+
+    worker.onmessage = (ev) => {
+      const msg = ev.data;
+      if (!msg) return;
+      if (msg.type === 'initialized') {
+        revokeUrl();
+        if (resolveInit) resolveInit();
+        resolveInit = null;
+        rejectInit = null;
+        return;
+      }
+      if (msg.type === 'init-error') {
+        revokeUrl();
+        try { worker.terminate(); } catch (_) {}
+        failAllPending(new Error(String(msg.error || 'Java runtime init failed')));
+        return;
+      }
+      if (msg.type === 'result') {
+        if (activeRun) {
+          const done = activeRun.resolve;
+          activeRun = null;
+          const stderr = String(msg.stderr || msg.error || '');
+          done({
+            ok: !!msg.ok,
+            stdout: String(msg.stdout || ''),
+            stderr,
+            exitCode: Number(msg.exitCode ?? 1),
+            runMs: msg.runMs,
+            timedOut: isTimeoutError(stderr),
+            crashed: false,
+          });
+          pumpQueue();
+        }
+      }
+    };
+
+    worker.onerror = (err) => {
+      revokeUrl();
+      failAllPending(new Error((err && err.message) || 'Java inner worker crashed'));
+      try { worker.terminate(); } catch (_) {}
+      runtimePromise = null;
+    };
+
+    await new Promise((resolve, reject) => {
+      resolveInit = resolve;
+      rejectInit = reject;
+      worker.postMessage({ cmd: 'init', baseUrl: TEAVM_BASE_URL, persistFiles: false });
+    });
+
+    return {
+      run(source, options = {}) {
+        return new Promise((resolve) => {
+          runQueue.push({ source, options, resolve });
+          pumpQueue();
+        });
+      },
+    };
+  })().catch((err) => {
+    runtimePromise = null;
+    throw err;
+  });
+  return runtimePromise;
+}
+
+function remapCompilerLog(log, offset, maxUserLine) {
+  if (!log || !offset) return String(log || '');
+  return String(log).replace(/Main\.java:(\d+)/g, (_, ln) => {
+    const num = Number(ln);
+    if (num <= offset) return `preamble:${num}`;
+    const userLn = num - offset;
+    if (maxUserLine > 0 && userLn > maxUserLine) return `driver:${userLn - maxUserLine}`;
+    return `Solution.java:${userLn}`;
+  });
+}
+
+function sanitizeUserCodeForMainFile(src) {
+  const code = String(src || '');
+  const stripped = stripCommentsAndStrings(code);
+  const re = /\bpublic\s+((?:final|abstract|sealed|non-sealed)\s+)?(class|interface|enum|record)\s+Solution\b/g;
+  let out = '';
+  let lastIdx = 0;
+  let m;
+  while ((m = re.exec(stripped)) !== null) {
+    out += code.slice(lastIdx, m.index);
+    const matched = code.slice(m.index, m.index + m[0].length);
+    out += matched.replace(/^public\s+/, '');
+    lastIdx = m.index + m[0].length;
+  }
+  out += code.slice(lastIdx);
+  return out;
+}
+
+function buildSingleHarness(userSrc, drv) {
+  return (
+    JAVA_PREAMBLE +
+    sanitizeUserCodeForMainFile(userSrc) +
+    '\n\n' +
+    drv +
+    '\n\npublic class Main {\n' +
+    '    public static void main(String[] args) throws Exception {\n' +
+    '        _DisceDriver.solve();\n' +
+    '    }\n' +
+    '}\n'
+  );
+}
+
+/**
+ * Replaces comments and string/char literal bodies with spaces (preserving newlines & length)
+ * so declaration scans never match inside comments or strings and character offsets stay aligned.
+ */
+function stripCommentsAndStrings(code) {
+  const out = code.split('');
+  const n = code.length;
+  let i = 0;
+  while (i < n) {
+    const c = code[i];
+    const next = i + 1 < n ? code[i + 1] : '';
+    if (c === '/' && next === '/') {
+      out[i++] = ' ';
+      out[i++] = ' ';
+      while (i < n && code[i] !== '\n') out[i++] = ' ';
+    } else if (c === '/' && next === '*') {
+      out[i++] = ' ';
+      out[i++] = ' ';
+      while (i < n) {
+        if (code[i] === '*' && i + 1 < n && code[i + 1] === '/') {
+          out[i++] = ' ';
+          out[i++] = ' ';
+          break;
+        }
+        if (code[i] !== '\n') out[i] = ' ';
+        i++;
+      }
+    } else if (c === '"') {
+      if (next === '"' && i + 2 < n && code[i + 2] === '"') {
+        out[i++] = ' ';
+        out[i++] = ' ';
+        out[i++] = ' ';
+        while (i < n) {
+          if (code[i] === '\\' && i + 1 < n) {
+            if (code[i] !== '\n') out[i] = ' ';
+            i++;
+            if (i < n && code[i] !== '\n') out[i] = ' ';
+            i++;
+            continue;
+          }
+          if (code[i] === '"' && i + 1 < n && code[i + 1] === '"' && i + 2 < n && code[i + 2] === '"') {
+            out[i++] = ' ';
+            out[i++] = ' ';
+            out[i++] = ' ';
+            break;
+          }
+          if (code[i] !== '\n') out[i] = ' ';
+          i++;
+        }
+      } else {
+        out[i++] = ' ';
+        while (i < n) {
+          if (code[i] === '\\' && i + 1 < n) {
+            if (code[i] !== '\n') out[i] = ' ';
+            i++;
+            if (i < n && code[i] !== '\n') out[i] = ' ';
+            i++;
+            continue;
+          }
+          const ch = code[i];
+          if (ch !== '\n') out[i] = ' ';
+          i++;
+          if (ch === '"') break;
+        }
+      }
+    } else if (c === "'") {
+      out[i++] = ' ';
+      while (i < n) {
+        if (code[i] === '\\' && i + 1 < n) {
+          if (code[i] !== '\n') out[i] = ' ';
+          i++;
+          if (i < n && code[i] !== '\n') out[i] = ' ';
+          i++;
+          continue;
+        }
+        const ch = code[i];
+        if (ch !== '\n') out[i] = ' ';
+        i++;
+        if (ch === "'") break;
+      }
+    } else {
+      i++;
+    }
+  }
+  return out.join('');
+}
+
+function findTopLevelClasses(stripped) {
+  const classes = [];
+  const re = /\b(?:(public)\s+)?(?:(?:final|abstract|sealed|non-sealed)\s+)*(?:class|interface|enum|record)\s+([A-Za-z_$][A-Za-z0-9_$]*)/g;
+  let depth = 0;
+  let cursor = 0;
+  let match;
+  while ((match = re.exec(stripped)) !== null) {
+    while (cursor < match.index) {
+      if (stripped[cursor] === '{') depth++;
+      else if (stripped[cursor] === '}') depth--;
+      cursor++;
+    }
+    if (depth !== 0) continue;
+    const openBrace = stripped.indexOf('{', match.index + match[0].length);
+    if (openBrace === -1) continue;
+    let bodyDepth = 1;
+    let j = openBrace + 1;
+    while (j < stripped.length && bodyDepth > 0) {
+      if (stripped[j] === '{') bodyDepth++;
+      else if (stripped[j] === '}') bodyDepth--;
+      j++;
+    }
+    re.lastIndex = j;
+    cursor = j;
+    depth = 0;
+    const body = stripped.slice(openBrace, j);
+    const hasMain = /\bstatic\s+void\s+main\s*\(\s*String(?:\s*\[\s*\]|\s*\.\.\.)\s*[A-Za-z_$][A-Za-z0-9_$]*\s*(?:\[\s*\])?\s*\)/.test(body)
+      || /\bstatic\s+void\s+main\s*\(\s*String\s+[A-Za-z_$][A-Za-z0-9_$]*\s*\[\s*\]\s*\)/.test(body);
+    classes.push({
+      isPublic: Boolean(match[1]),
+      name: match[2],
+      index: match.index,
+      hasMain,
+    });
+  }
+  return classes;
+}
+
+function prepareFreestyleSource(rawCode) {
+  const code = String(rawCode || '');
+  const stripped = stripCommentsAndStrings(code);
+  const classes = findTopLevelClasses(stripped);
+
+  const mainClassInfo = classes.find((c) => c.hasMain) || classes.find((c) => c.isPublic) || null;
+  if (!mainClassInfo) {
+    return { source: code, mainClass: 'Main' };
+  }
+
+  let source = code;
+  // Strip `public ` from top-level public classes whose name != 'Main' so javac in Main.java accepts them.
+  const toStrip = classes
+    .filter((c) => c.isPublic && c.name !== 'Main')
+    .sort((a, b) => b.index - a.index);
+  for (const cls of toStrip) {
+    if (source.slice(cls.index, cls.index + 6) === 'public') {
+      source = source.slice(0, cls.index) + source.slice(cls.index + 6).replace(/^\s+/, '');
+    }
+  }
+
+  return { source, mainClass: mainClassInfo.name };
+}
+
+self.onmessage = async (ev) => {
+  const { id, type } = ev.data || {};
+  try {
+    if (type === 'warmup') {
+      await ensureRuntime();
+      self.postMessage({ id, ok: true, res: { warmed: true } });
+      return;
+    }
+
+    if (type === 'compileQuestion') {
+      const [testsMap, drvMap, runtime] = await Promise.all([
+        ensureLevelTests(ev.data.levelId),
+        ensureJavaDrivers(ev.data.levelId),
+        ensureRuntime(),
+      ]);
+      const q = testsMap.get(ev.data.qid);
+      const drv = drvMap.get(ev.data.qid);
+      if (!q || !drv) {
+        clearTestCache();
+        self.postMessage({ id, ok: true, res: { compiled: false, compiler_log: 'Unknown question ID or missing Java driver.', testCount: 0 } });
+        return;
+      }
+      const userSrc = String(ev.data.src || '');
+      const userLineCount = userSrc.split('\n').length;
+      const singleSrc = buildSingleHarness(userSrc, drv);
+      const sampleInp = q.tests.length > 0 ? xorDecodeB64(q.tests[0][0], XOR_IN) : '';
+      const run0 = await runtime.run(singleSrc, { input: sampleInp, mainClass: 'Main' });
+
+      if (run0.timedOut || run0.crashed || (!run0.ok && run0.runMs === undefined)) {
+        clearTestCache();
+        const fallback = run0.crashed ? 'Java runtime crashed.' : (run0.timedOut ? 'Compilation timed out.' : 'Compilation failed.');
+        const log = remapCompilerLog(run0.stderr || fallback, PREAMBLE_LINE_OFFSET, userLineCount);
+        self.postMessage({ id, ok: true, res: { compiled: false, compiler_log: log, testCount: q.tests.length } });
+        return;
+      }
+
+      cachedTestLevelId = ev.data.levelId;
+      cachedTestQid = q.id;
+      cachedSingleSrc = singleSrc;
+      cachedRun0 = q.tests.length > 0 ? run0 : null;
+      self.postMessage({ id, ok: true, res: { compiled: true, compiler_log: '', testCount: q.tests.length } });
+      return;
+    }
+
+    if (type === 'runQuestionTest') {
+      const testsMap = await ensureLevelTests(ev.data.levelId);
+      const q = testsMap.get(ev.data.qid);
+      if (!q || cachedTestLevelId !== ev.data.levelId || cachedTestQid !== q.id || !cachedSingleSrc) {
+        self.postMessage({ id, ok: true, res: { passed: false, status: 'RE', stderr_str: 'No compiled Java class loaded.' } });
+        return;
+      }
+      const idx = ev.data.idx;
+      if (!Number.isInteger(idx) || idx < 0 || idx >= q.tests.length) {
+        self.postMessage({ id, ok: true, res: { passed: false, status: 'RE', stderr_str: 'Invalid test index.' } });
+        return;
+      }
+      const pair = q.tests[idx];
+      const inp = xorDecodeB64(pair[0], XOR_IN);
+      const exp = xorDecodeB64(pair[1], XOR_OUT);
+
+      let run;
+      if (idx === 0 && cachedRun0 !== null) {
+        run = cachedRun0;
+        cachedRun0 = null;
+      } else {
+        run = await (await ensureRuntime()).run(cachedSingleSrc, { input: inp, mainClass: 'Main' });
+      }
+      const stdout = (run.stdout || '').slice(0, MAX_STDOUT);
+      const actual = normalizeOutput(stdout);
+      const tle = Boolean(run.timedOut);
+      const exitCode = run.exitCode;
+      const passed = !tle && exitCode === 0 && actual === exp;
+      const status = tle ? 'TLE' : (passed ? 'AC' : (exitCode !== 0 ? 'RE' : 'WA'));
+      self.postMessage({
+        id,
+        ok: true,
+        res: shapeTestResult({
+          passed,
+          exitCode,
+          elapsedMs: run.runMs,
+          stderr: run.stderr,
+          isSample: idx === 0,
+          inp,
+          exp,
+          actual,
+          status,
+        }),
+      });
+      return;
+    }
+
+    if (type === 'runQuestionCustom') {
+      if (cachedTestLevelId !== ev.data.levelId || cachedTestQid !== ev.data.qid || !cachedSingleSrc) {
+        self.postMessage({ id, ok: true, res: { status: 'RE', exit_code: -1, elapsed_ms: 0, stdout_str: '', stderr_str: 'No compiled Java class loaded.' } });
+        return;
+      }
+      const runtime = await ensureRuntime();
+      const run = await runtime.run(cachedSingleSrc, { input: String(ev.data.customStdin || ''), mainClass: 'Main' });
+      const tle = Boolean(run.timedOut);
+      const status = tle ? 'TLE' : (run.exitCode !== 0 ? 'RE' : 'OK');
+      self.postMessage({
+        id,
+        ok: true,
+        res: shapeCustomResult({
+          exitCode: run.exitCode,
+          elapsedMs: run.runMs,
+          stdout: run.stdout,
+          stderr: run.stderr,
+          status,
+        }),
+      });
+      return;
+    }
+
+    if (type === 'compileFreestyle') {
+      const runtime = await ensureRuntime();
+      const { source, mainClass } = prepareFreestyleSource(ev.data.code);
+      const run0 = await runtime.run(source, { input: '', mainClass });
+      if (run0.timedOut || run0.crashed || (!run0.ok && run0.runMs === undefined)) {
+        cachedFreeSrc = null;
+        const fallback = run0.crashed ? 'Java runtime crashed.' : (run0.timedOut ? 'Compilation timed out.' : 'Compilation failed.');
+        self.postMessage({
+          id,
+          ok: true,
+          res: {
+            compiled: false,
+            compiler_log: run0.stderr || fallback,
+          },
+        });
+        return;
+      }
+      cachedFreeSrc = { source, mainClass };
+      self.postMessage({ id, ok: true, res: { compiled: true, compiler_log: '' } });
+      return;
+    }
+
+    if (type === 'runFreestyle') {
+      if (!cachedFreeSrc) {
+        self.postMessage({ id, ok: true, res: { exit_code: -1, elapsed_ms: 0, stdout_str: '', stderr_str: 'No code loaded.' } });
+        return;
+      }
+      const stdinStr = String(ev.data.stdinStr || '');
+      const run = await (await ensureRuntime()).run(cachedFreeSrc.source, { input: stdinStr, mainClass: cachedFreeSrc.mainClass });
+      const tle = Boolean(run.timedOut);
+      self.postMessage({
+        id,
+        ok: true,
+        res: {
+          needs_input: false,
+          status: tle ? 'TLE' : (run.exitCode !== 0 ? 'RE' : 'OK'),
+          exit_code: run.exitCode,
+          elapsed_ms: Math.round(run.runMs || 0),
+          stdout_str: (run.stdout || '').slice(0, MAX_STDOUT),
+          stderr_str: (run.stderr || '').slice(0, MAX_STDERR),
+        },
+      });
+      return;
+    }
+
+    self.postMessage({ id, ok: false, error: 'Unknown message type: ' + type });
+  } catch (err) {
+    self.postMessage({ id, ok: false, error: String(err && err.message ? err.message : err) });
+  }
+};

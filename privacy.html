@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#181817">
+<title>Privacy Policy — DISCE</title>
+<link rel="icon" type="image/svg+xml" href="./icon.svg">
+<style>
+  :root {
+    --bg: #181817;
+    --fg: #ddd8cb;
+    --text: #b4ae9e;
+    --accent: #61a882;
+    --meta: #969083;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f6f3eb;
+      --fg: #141310;
+      --text: #1f1e1b;
+      --accent: #106b53;
+      --meta: #625d53;
+    }
+  }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.7; padding: 48px 24px; }
+  main { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 8px; color: var(--fg); }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); margin: 28px 0 8px; }
+  p { margin: 0 0 12px; font-size: 14px; color: var(--text); }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+  .meta { font-size: 12px; color: var(--meta); margin-bottom: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>DISCE — Privacy Policy</h1>
+  <div class="meta">Effective: December 2026 &middot; <a href="./">&larr; Back to DISCE</a> &middot; <a href="./terms.html">Terms of Service</a> &middot; <a href="mailto:vanihbavk@gmail.com">vanihbavk@gmail.com</a></div>
+
+  <h2>1. Minimal Account Data</h2>
+  <p>DISCE requires a unique alphanumeric username and password to sync your progress across devices. We only require sign-ups to keep track of how many users we have so we can scale servers, maintain smooth service, and plan expenses, never to collect or sell personal data. We do not collect emails, real names, phone numbers, or third-party OAuth profiles, and we never sell or share your data. All stored data is anonymous and trivial (only practice progress, timings, preferences, and code snippets); please do not store sensitive or irreplaceable information.</p>
+
+  <h2>2. How Credentials &amp; Progress Are Stored</h2>
+  <p>Your account and synced progress (solved status, personal best times, edited code buffers, and editor preferences) are stored in Cloudflare D1 (SQLite). Progress payloads are gzip-compressed in your browser (capped at 1 MiB compressed per account), and untouched starter templates are excluded. Passwords and one-time recovery codes are never stored in plaintext: they are hashed with PBKDF2-SHA256 (100,000 iterations) and a unique random salt per account. Session tokens are stored only as SHA-256 hashes and expire after 30 days (for security and so you recall your password regularly). Temporary IP-based rate-limit counters are kept solely to prevent brute-force auth attempts and are automatically pruned after expiry.</p>
+
+  <h2>3. Local Browser Storage</h2>
+  <p>Your solved progress, code buffers, personal best times, editor preferences, and active session token are cached locally in your browser's <code>localStorage</code> and Cache Storage for instant loading and offline practice. Your Scratchpad code and Scratchpad language selection stay strictly local in your browser and are never synced to the server.</p>
+
+  <h2>4. Optional Compiler Packs</h2>
+  <p>Optional language runtime packs (Python, C++, and Java) are downloaded on demand from <code>cdn.jsdelivr.net</code>. Once cached by the service worker, compilation and execution run locally in your browser.</p>
+
+  <h2>5. Sign Out &amp; Deletion</h2>
+  <p>Signing out revokes your active session token on the server and clears your local cached progress. To request full account deletion, reach out via <a href="mailto:vanihbavk@gmail.com">vanihbavk@gmail.com</a>.</p>
+
+  <h2>6. Contact</h2>
+  <p>Questions? Reach out via <a href="mailto:vanihbavk@gmail.com">vanihbavk@gmail.com</a>.</p>
+</main>
+</body>
+</html>
