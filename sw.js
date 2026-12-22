@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_CACHE = 'disce-app-fdf8f7db';
+const APP_CACHE = 'disce-app-f0f1d436';
 const DATA_CACHE = `${APP_CACHE}-data`;
 const PACK_CACHE = 'disce-lang-packs';
 
