@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_CACHE = 'disce-app-lofi-cc0-v10';
+const APP_CACHE = 'disce-app-lofi-cc0-v11';
 const DATA_CACHE = `${APP_CACHE}-data`;
 const PACK_CACHE = 'disce-lang-packs';
 const AUDIO_CACHE = 'disce-audio-v1';

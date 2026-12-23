@@ -57,7 +57,7 @@ function ensureRuntime() {
     let code = await res.text();
     // Patch worker-java.js so freestyle runs can pass a SharedArrayBuffer for real blocking System.in & live stdout/stderr streaming.
     const oldRead = 'v.readStdin=()=>o<s.length?s[o++]:-1,v.putcharStdout=T=>{c+=String.fromCharCode(T&65535)},v.putcharStderr=T=>{i+=String.fromCharCode(T&65535)}';
-    const newRead = 'let _live=globalThis.__disceLiveSab,_lc=_live?new Int32Array(_live,0,4):null,_ld=_live?new Uint8Array(_live,16):null,_lq=new Uint8Array(0),_lp=0,_leof=false,_eol=false,_so="",_se="",_fl=()=>{if(_so){self.postMessage({type:"term_stream",stream:"stdout",text:_so});_so=""}if(_se){self.postMessage({type:"term_stream",stream:"stderr",text:_se});_se=""}};globalThis.__disceJavaFlush=_fl;v.readStdin=()=>{if(!_live)return o<s.length?s[o++]:-1;if(_lp<_lq.length){let b=_lq[_lp++];if(b===10)_eol=true;return b}if(_eol){_eol=false;return-1}if(_leof)return-1;_fl();Atomics.store(_lc,0,1);self.postMessage({type:"term_need_input"});Atomics.wait(_lc,0,1);let st=Atomics.load(_lc,0);Atomics.store(_lc,0,0);if(st!==2){_leof=true;return-1}let n=Math.max(0,Math.min(_ld.length,Atomics.load(_lc,1)));_lq=_ld.slice(0,n);_lp=0;if(_lp<_lq.length){let b=_lq[_lp++];if(b===10)_eol=true;return b}return-1},v.putcharStdout=T=>{let ch=String.fromCharCode(T&65535);c+=ch;if(_live){_so+=ch;if(ch==="\\n"||_so.length>=64)_fl()}},v.putcharStderr=T=>{let ch=String.fromCharCode(T&65535);i+=ch;if(_live){_se+=ch;if(ch==="\\n"||_se.length>=64)_fl()}}';
+    const newRead = 'let _live=globalThis.__disceLiveSab,_lc=_live?new Int32Array(_live,0,4):null,_ld=_live?new Uint8Array(_live,16):null,_lq=new Uint8Array(0),_lp=0,_leof=false,_so="",_se="",_fl=()=>{if(_so){self.postMessage({type:"term_stream",stream:"stdout",text:_so});_so=""}if(_se){self.postMessage({type:"term_stream",stream:"stderr",text:_se});_se=""}};globalThis.__disceJavaFlush=_fl;v.readStdin=()=>{if(!_live)return o<s.length?s[o++]:-1;if(_lp<_lq.length)return _lq[_lp++];if(_leof)return-1;_fl();Atomics.store(_lc,0,1);self.postMessage({type:"term_need_input"});Atomics.wait(_lc,0,1);let st=Atomics.load(_lc,0);Atomics.store(_lc,0,0);if(st!==2){_leof=true;return-1}let n=Math.max(0,Math.min(_ld.length,Atomics.load(_lc,1)));_lq=_ld.slice(0,n);_lp=0;return _lp<_lq.length?_lq[_lp++]:-1},v.putcharStdout=T=>{let ch=String.fromCharCode(T&65535);c+=ch;if(_live){_so+=ch;if(ch==="\\n"||_so.length>=64)_fl()}},v.putcharStderr=T=>{let ch=String.fromCharCode(T&65535);i+=ch;if(_live){_se+=ch;if(ch==="\\n"||_se.length>=64)_fl()}}';
     if (code.includes(oldRead)) {
       code = code.replace(oldRead, newRead);
       code = code.replace(
@@ -358,6 +358,41 @@ function findTopLevelClasses(stripped) {
   return classes;
 }
 
+const JAVA_LINE_IN_HELPER = [
+  '',
+  'class _DisceLineIn extends java.io.InputStream {',
+  '    private final java.io.InputStream in;',
+  '    _DisceLineIn(java.io.InputStream in) { this.in = in; }',
+  '    public int read() throws java.io.IOException { return in.read(); }',
+  '    public int read(byte[] b, int off, int len) throws java.io.IOException {',
+  '        if (len == 0) return 0;',
+  '        int c = in.read();',
+  '        if (c == -1) return -1;',
+  '        b[off] = (byte) c;',
+  '        if (c == 10) return 1;',
+  '        int i = 1;',
+  '        while (i < len) {',
+  '            c = in.read();',
+  '            if (c == -1) break;',
+  '            b[off + i++] = (byte) c;',
+  '            if (c == 10) break;',
+  '        }',
+  '        return i;',
+  '    }',
+  '}',
+].join('\n');
+
+function wrapJavaLiveStdin(source) {
+  const code = String(source || '');
+  if (code.includes('_DisceLineIn')) return code;
+  const stripped = stripCommentsAndStrings(code);
+  const re = /\bstatic\s+void\s+main\s*\(\s*String(?:\s*\[\s*\]|\s*\.\.\.)\s*[A-Za-z_$][A-Za-z0-9_$]*\s*(?:\[\s*\])?\s*\)[^{]*\{|\bstatic\s+void\s+main\s*\(\s*String\s+[A-Za-z_$][A-Za-z0-9_$]*\s*\[\s*\]\s*\)[^{]*\{/;
+  const m = re.exec(stripped);
+  if (!m) return code;
+  const insertAt = m.index + m[0].length;
+  return code.slice(0, insertAt) + ' System.setIn(new _DisceLineIn(System.in));' + code.slice(insertAt) + JAVA_LINE_IN_HELPER;
+}
+
 function prepareFreestyleSource(rawCode) {
   const code = String(rawCode || '');
   const stripped = stripCommentsAndStrings(code);
@@ -525,7 +560,8 @@ self.onmessage = async (ev) => {
       }
       const stdinStr = String(ev.data.stdinStr || '');
       const hasSab = Boolean(ev.data.sab);
-      const run = await (await ensureRuntime()).run(cachedFreeSrc.source, {
+      const runSource = hasSab ? wrapJavaLiveStdin(cachedFreeSrc.source) : cachedFreeSrc.source;
+      const run = await (await ensureRuntime()).run(runSource, {
         input: stdinStr,
         mainClass: cachedFreeSrc.mainClass,
         sab: ev.data.sab || null,
