@@ -547,6 +547,11 @@ self.onmessage = async (ev) => {
     if (type === 'compileFreestyle') {
       const runtime = await ensureRuntime();
       const { source, mainClass } = prepareFreestyleSource(ev.data.code);
+      if (ev.data.deferJavaCompile) {
+        cachedFreeSrc = { source, mainClass };
+        self.postMessage({ id, ok: true, res: { compiled: true, compiler_log: '' } });
+        return;
+      }
       const run0 = await runtime.run(source, { input: '', mainClass });
       if (run0.timedOut || run0.crashed || (!run0.ok && run0.runMs === undefined)) {
         cachedFreeSrc = null;

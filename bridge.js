@@ -904,7 +904,8 @@
     activeFreestyleLang = execLang;
     const compileTimeout = compileTimeoutFor(execLang);
     try {
-      const comp = await callLane(execLang, 'compileFreestyle', { code, isC }, compileTimeout);
+      const deferJavaCompile = execLang === 'java' && window.axiomLiveSupported();
+      const comp = await callLane(execLang, 'compileFreestyle', { code, isC, deferJavaCompile }, compileTimeout);
       if (myGen !== activeFreestyleGen) return { aborted: true, compiled: false, compiler_log: '' };
       return {
         compiled: !!comp.compiled,
