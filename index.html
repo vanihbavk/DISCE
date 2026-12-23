@@ -3856,19 +3856,40 @@
     text-align: center;
   }
   .home-footer {
-    margin-top: 22px;
+    margin-top: 28px;
     text-align: center;
     font-family: var(--font-mono);
     font-size: 11px;
     color: var(--fg-muted);
-    letter-spacing: 0.04em;
+    letter-spacing: 0.03em;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
   }
-  .home-footer a {
-    color: var(--fg-muted);
+  .home-footer-legal {
+    font-size: 11px;
+    color: var(--fg);
+    opacity: 0.72;
+  }
+  .home-footer-legal a {
+    color: var(--fg);
     text-decoration: none;
   }
-  .home-footer a:hover {
+  .home-footer-legal a:hover {
+    opacity: 1;
+    text-decoration: underline;
+  }
+  .home-footer-contact {
+    font-size: 11.5px;
     color: var(--fg);
+    opacity: 0.80;
+  }
+  .home-footer-contact a {
+    font-weight: 700;
+    color: var(--ide-green);
+    text-decoration: none;
+  }
+  .home-footer-contact a:hover {
     text-decoration: underline;
   }
 </style>
@@ -4044,8 +4065,11 @@
       <div class="level-grid" id="levelGrid"></div>
       <div class="mode-error" id="levelError" role="alert" aria-live="polite"></div>
       <footer class="home-footer">
-        <div><a href="./privacy.html">Privacy Policy</a> &middot; <a href="./terms.html">Terms of Service</a></div>
-        <div style="margin-top:4px;"><a href="mailto:vanihbavk@gmail.com">vanihbavk@gmail.com</a></div>
+        <div class="home-footer-legal"><a href="./privacy.html">Privacy Policy</a> &middot; <a href="./terms.html">Terms of Service</a></div>
+        <div class="home-footer-contact">
+          <a href="mailto:vanihbavk@gmail.com">vanihbavk@gmail.com</a>
+          <span style="opacity:0.68;"> &middot; Feature requests, bug reports &amp; feedback</span>
+        </div>
       </footer>
     </div>
   </section>
@@ -7464,9 +7488,47 @@
     });
   }
 
+  function detectBrowserJsRuntime() {
+    let es = 'ES2020+';
+    try {
+      if (typeof Set !== 'undefined' && typeof Set.prototype.union === 'function') es = 'ES2025';
+      else if (typeof Object.groupBy === 'function') es = 'ES2024';
+      else if (typeof Array.prototype.toSorted === 'function') es = 'ES2023';
+      else if (typeof Array.prototype.at === 'function') es = 'ES2022';
+      else if (typeof String.prototype.replaceAll === 'function') es = 'ES2021';
+    } catch (_) {}
+    let browser = '';
+    try {
+      const ua = navigator.userAgent || '';
+      let m = ua.match(/Edg\/(\d+)/);
+      if (m) browser = `Edge ${m[1]}`;
+      else if ((m = ua.match(/Chrome\/(\d+)/))) browser = `Chrome ${m[1]}`;
+      else if ((m = ua.match(/Firefox\/(\d+)/))) browser = `Firefox ${m[1]}`;
+      else if ((m = ua.match(/Version\/(\d+).*Safari/))) browser = `Safari ${m[1]}`;
+    } catch (_) {}
+    return browser ? `${es} · ${browser}` : es;
+  }
+
   async function renderLangPackList() {
     const list = $('langPackList');
     list.innerHTML = '';
+
+    const jsRow = document.createElement('div');
+    jsRow.className = 'pack-row';
+    jsRow.innerHTML = `
+      <div class="pack-row-top">
+        <div>
+          <span class="pack-name">JavaScript</span>
+          <span class="pack-size">${escapeHtml(detectBrowserJsRuntime())}</span>
+        </div>
+        <div class="pack-actions">
+          <span class="pack-badge">Built-in ✓</span>
+        </div>
+      </div>
+      <div class="pack-prog-lbl" style="margin-top:4px;opacity:0.78;">Your browser runs JavaScript natively. No download required.</div>
+    `;
+    list.appendChild(jsRow);
+
     const packs = await window.axiomGetLangPacks();
     packs.forEach(pk => {
       const row = document.createElement('div');
