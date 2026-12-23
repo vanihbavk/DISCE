@@ -5406,6 +5406,12 @@
   ensureKatexLoadHook();
 
   const _inlineCache = new Map();
+  function formatBaseSubscriptsHtml(escaped) {
+    return escaped.replace(/\b([01]+)_2\b|\b([0-9A-Fa-f]+)_(16|8|10)\b/g, (_, b, n, base) => (
+      b !== undefined ? `${b}<sub>2</sub>` : `${n}<sub>${base}</sub>`
+    ));
+  }
+
   function formatInline(text) {
     const key = String(text || '');
     if (key.length <= 400 && _inlineCache.has(key)) {
@@ -5417,7 +5423,7 @@
     const codeTokens = [];
     const mathTokens = [];
     let s = key.replace(/`([^`\n]+)`/g, (_, inner) => {
-      codeTokens.push(`<code>${escapeHtml(inner)}</code>`);
+      codeTokens.push(`<code>${formatBaseSubscriptsHtml(escapeHtml(inner))}</code>`);
       return `@@AXCODE${codeTokens.length - 1}@@`;
     });
     s = s.replace(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/g, m => {
@@ -5443,10 +5449,16 @@
   }
 
   function formatTraceLine(line) {
-    let html = escapeHtml(line);
-    html = html.replace(/(-&gt;|&lt;-|=&gt;)/g, '<span class="tr-arrow">$1</span>');
+    let html = formatBaseSubscriptsHtml(escapeHtml(line));
+    html = html
+      .replace(/-&gt;/g, '<span class="tr-arrow">→</span>')
+      .replace(/&lt;-/g, '<span class="tr-arrow">←</span>')
+      .replace(/=&gt;/g, '<span class="tr-arrow">⇒</span>')
+      .replace(/!=/g, '≠')
+      .replace(/&lt;=/g, '≤')
+      .replace(/&gt;=/g, '≥');
     html = html.replace(/^(\s*(?:Step|Iter|Pass|Round|Query|Op)\s+\d+(?:\s*\([^)]*\))?:)/i, '<span class="tr-step">$1</span>');
-    html = html.replace(/^(\s*(?:Start|Init|Initial|Invariant|Array|Index|Grid|Input|Tickets|Memoized[^:]*):)/i, '<span class="tr-lbl">$1</span>');
+    html = html.replace(/^(\s*(?:Start|Init|Initial|Invariant|Array|Index|Grid|Input|Tickets|Split|Popcount loop|pw2 test|Memoized[^:]*):)/i, '<span class="tr-lbl">$1</span>');
     const isResult = /^\s*(?:Result|Answer|Final|Output|Global maximum|Reversed(?:\s+output)?)\s*[:=]/i.test(line);
     return `<span class="tr-line${isResult ? ' tr-result' : ''}">${html.length ? html : ' '}</span>`;
   }
@@ -8810,6 +8822,88 @@
   };
   $('miniRunBtn').onclick = runMiniIde;
 
+  function autoPrintTail(lang, code) {
+    // Only add hidden print statements when snippet has NO output call and declares safe initialized primitives.
+    if (lang === 'c') {
+      if (/\b(printf|puts|putchar|fprintf|perror)\s*\(/.test(code)) return '';
+      if (/\b(scanf|getchar|fgets)\s*\(/.test(code)) return '';
+      const out = [];
+      const re = /^[ \t]*(?:const\s+)?(int|long(?:\s+long)?|short|unsigned(?:\s+int|\s+long(?:\s+long)?)?|size_t|double|float|char|bool|_Bool)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([^;]+);/gm;
+      let m;
+      while ((m = re.exec(code)) !== null) {
+        const type = m[1].replace(/\s+/g, ' ');
+        const name = m[2];
+        const init = m[3].trim();
+        if (!init || init.startsWith('{') || init.includes('scanf')) continue;
+        let fmt = '%d';
+        if (type === 'double' || type === 'float') fmt = '%g';
+        else if (type === 'char') fmt = '%c';
+        else if (type === 'size_t') fmt = '%zu';
+        else if (type.includes('unsigned long long')) fmt = '%llu';
+        else if (type.includes('long long')) fmt = '%lld';
+        else if (type.includes('unsigned long')) fmt = '%lu';
+        else if (type.includes('unsigned')) fmt = '%u';
+        else if (type.includes('long')) fmt = '%ld';
+        out.push(`    printf("${name} = ${fmt}\\n", ${name});`);
+      }
+      return out.length ? '\n' + out.join('\n') : '';
+    }
+    if (lang === 'cpp') {
+      if (/\b(cout|cerr|printf|puts|putchar|std::print|std::println)\b/.test(code)) return '';
+      if (/\b(cin|scanf|getline)\b/.test(code)) return '';
+      const out = [];
+      const re = /^[ \t]*(?:const\s+|constexpr\s+)?(int|long(?:\s+long)?|short|unsigned|size_t|double|float|char|bool|auto|std::string|string)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([^;]+);/gm;
+      let m;
+      while ((m = re.exec(code)) !== null) {
+        const name = m[2];
+        const init = m[3].trim();
+        if (!init || init.startsWith('{') || init.includes('cin')) continue;
+        out.push(`    std::cout << "${name} = " << ${name} << '\\n';`);
+      }
+      return out.length ? '\n' + out.join('\n') : '';
+    }
+    if (lang === 'java') {
+      if (/\b(System\.out|System\.err)\./.test(code)) return '';
+      if (/\b(Scanner|BufferedReader|System\.in)\b/.test(code)) return '';
+      const out = [];
+      const re = /^[ \t]*(?:final\s+)?(int|long|short|byte|double|float|char|boolean|String|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*([^;]+);/gm;
+      let m;
+      while ((m = re.exec(code)) !== null) {
+        const name = m[2];
+        const init = m[3].trim();
+        if (!init || init.startsWith('{') || init.startsWith('new Scanner')) continue;
+        out.push(`        System.out.println("${name} = " + ${name});`);
+      }
+      return out.length ? '\n' + out.join('\n') : '';
+    }
+    if (lang === 'python') {
+      if (/\bprint\s*\(/.test(code)) return '';
+      if (/\binput\s*\(/.test(code)) return '';
+      if (/^\s*(def|class)\s+/m.test(code)) return '';
+      const out = [];
+      const re = /^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$/gm;
+      let m;
+      while ((m = re.exec(code)) !== null) {
+        const name = m[1];
+        if (/^[A-Z0-9_]+$/.test(name) && name.length > 1) continue;
+        out.push(`print("${name} =", ${name})`);
+      }
+      return out.length ? '\n' + out.join('\n') + '\n' : '';
+    }
+    if (lang === 'js') {
+      if (/\bconsole\.(log|warn|error|info|table|dir)\s*\(/.test(code)) return '';
+      if (/^\s*(?:async\s+)?function\s+|^\s*class\s+/m.test(code)) return '';
+      const out = [];
+      const re = /^[ \t]*(?:let|const|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*([^;]+);?/gm;
+      let m;
+      while ((m = re.exec(code)) !== null) {
+        out.push(`console.log("${m[1]} =", ${m[1]});`);
+      }
+      return out.length ? '\n' + out.join('\n') + '\n' : '';
+    }
+    return '';
+  }
+
   function wrapSnippetForScratchpad(lang, rawCode) {
     const code = String(rawCode || '');
     if (lang === 'c') {
@@ -8838,8 +8932,10 @@
         body.push(ln);
       }
       if (!body.length) return (needed.length ? needed.join('\n') + '\n' : '') + code;
+      const bodyStr = body.join('\n');
       const indented = body.map(ln => ln.trim() ? '    ' + ln : '').join('\n');
-      return (needed.length ? needed.join('\n') + '\n' : '') + top.join('\n') + '\nint main(void) {\n' + indented + '\n    return 0;\n}\n';
+      const tail = autoPrintTail('c', bodyStr);
+      return (needed.length ? needed.join('\n') + '\n' : '') + top.join('\n') + '\nint main(void) {\n' + indented + tail + '\n    return 0;\n}\n';
     }
     if (lang === 'cpp') {
       const present = new Set([...code.matchAll(/#\s*include\s*<([^>]+)>/g)].map(m => m[1]));
@@ -8860,8 +8956,10 @@
         body.push(ln);
       }
       if (!body.length) return (needed.length ? needed.join('\n') + '\n' : '') + code;
+      const bodyStr = body.join('\n');
       const indented = body.map(ln => ln.trim() ? '    ' + ln : '').join('\n');
-      return (needed.length ? needed.join('\n') + '\n' : '') + top.join('\n') + '\nint main() {\n' + indented + '\n    return 0;\n}\n';
+      const tail = autoPrintTail('cpp', bodyStr);
+      return (needed.length ? needed.join('\n') + '\n' : '') + top.join('\n') + '\nint main() {\n' + indented + tail + '\n    return 0;\n}\n';
     }
     if (lang === 'java') {
       const imports = [];
@@ -8872,7 +8970,11 @@
       const prefix = imports.length ? imports.join('\n') + '\n' : '';
       if (/\b(class|interface|enum|record)\s+\w+/.test(code)) return prefix + code;
       const indented = code.split('\n').map(ln => ln.trim() ? '        ' + ln : '').join('\n');
-      return prefix + 'public class Main {\n    public static void main(String[] args) {\n' + indented + '\n    }\n}\n';
+      const tail = autoPrintTail('java', code);
+      return prefix + 'public class Main {\n    public static void main(String[] args) {\n' + indented + tail + '\n    }\n}\n';
+    }
+    if (lang === 'python' || lang === 'js') {
+      return code + autoPrintTail(lang, code);
     }
     return code;
   }
