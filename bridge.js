@@ -277,7 +277,13 @@
     w.onmessage = (ev) => {
       if (lane.worker !== w) return;
       const msg = ev.data;
-      if (!msg || !msg.id) return;
+      if (!msg) return;
+      if ((msg.type === 'term_stream' || msg.type === 'term_need_input') && msg.id) {
+        const entry = lane.pending.get(msg.id);
+        if (entry && typeof entry.onEvent === 'function') entry.onEvent(msg);
+        return;
+      }
+      if (!msg.id) return;
       const entry = lane.pending.get(msg.id);
       if (!entry) return;
       clearTimeout(entry.timer);
@@ -912,6 +918,151 @@
     } finally {
       if (myGen === activeFreestyleGen) activeFreestyleLang = null;
     }
+  };
+
+  window.axiomLiveSupported = () => (
+    typeof SharedArrayBuffer !== 'undefined' &&
+    typeof Atomics !== 'undefined' &&
+    Boolean(globalThis.crossOriginIsolated)
+  );
+
+  let activeLiveCtrl = null;
+
+  window.axiomExecFreestyleLive = (lang, handlers = {}) => {
+    const execLang = lang === 'c' ? 'cpp' : lang;
+    if (activeLiveCtrl) {
+      try {
+        Atomics.store(activeLiveCtrl, 0, 4);
+        Atomics.notify(activeLiveCtrl, 0, 1);
+      } catch (_) {}
+      activeLiveCtrl = null;
+    }
+    if (activeFreestyleLang) window.axiomAbortFreestyle();
+    if (activeEvalLang && laneFor(activeEvalLang) === laneFor(execLang)) {
+      window.axiomAbortEval(execLang);
+    }
+
+    const sab = new SharedArrayBuffer(16 + 65536);
+    const ctrl = new Int32Array(sab, 0, 4);
+    const data = new Uint8Array(sab, 16);
+    const enc = new TextEncoder();
+    activeLiveCtrl = ctrl;
+
+    const myGen = ++activeFreestyleGen;
+    activeFreestyleLang = execLang;
+    const lane = laneFor(execLang);
+    if (!lane.worker) spawnLane(lane);
+
+    const id = nextReqId++;
+    const timeoutMs = (execLang === 'cpp' || execLang === 'java') ? FREESTYLE_NATIVE_TIMEOUT_MS : FREESTYLE_TIMEOUT_MS;
+    let settled = false;
+
+    const writeBytes = (bytes) => {
+      const n = Math.min(bytes.length, data.length);
+      data.set(bytes.subarray(0, n), 0);
+      Atomics.store(ctrl, 1, n);
+      Atomics.store(ctrl, 0, 2);
+      Atomics.notify(ctrl, 0, 1);
+    };
+
+    const done = new Promise((resolve) => {
+      const entry = {
+        resolve: (r) => {
+          if (settled) return;
+          settled = true;
+          if (activeLiveCtrl === ctrl) activeLiveCtrl = null;
+          if (myGen === activeFreestyleGen) activeFreestyleLang = null;
+          if (myGen !== activeFreestyleGen) {
+            resolve({ aborted: true, timed_out: false, exit_code: -1, elapsed_ms: 0, stdout_str: '', stderr_str: '', streamed: true });
+            return;
+          }
+          resolve({
+            timed_out: false,
+            needs_input: false,
+            streamed: Boolean(r && r.streamed),
+            exit_code: r ? r.exit_code : 1,
+            elapsed_ms: r ? r.elapsed_ms : 0,
+            stdout_str: (r && r.stdout_str) || '',
+            stderr_str: (r && r.stderr_str) || '',
+          });
+        },
+        reject: (err) => {
+          if (settled) return;
+          settled = true;
+          if (activeLiveCtrl === ctrl) activeLiveCtrl = null;
+          if (myGen === activeFreestyleGen) activeFreestyleLang = null;
+          const msg = err && err.message ? err.message : String(err);
+          if (myGen !== activeFreestyleGen || msg === 'ABORTED') {
+            resolve({ aborted: true, timed_out: false, exit_code: -1, elapsed_ms: 0, stdout_str: '', stderr_str: '', streamed: true });
+            return;
+          }
+          if (msg === 'TIMEOUT') {
+            resolve({ timed_out: true, exit_code: -1, elapsed_ms: timeoutMs, stdout_str: '', stderr_str: `Execution timed out (${timeoutMs} ms limit).`, streamed: true });
+            return;
+          }
+          resolve({ timed_out: false, exit_code: 1, elapsed_ms: 0, stdout_str: '', stderr_str: msg, streamed: true });
+        },
+        timer: null,
+        onEvent: (msg) => {
+          if (myGen !== activeFreestyleGen || settled) return;
+          if (msg.type === 'term_stream') {
+            if (typeof handlers.onStream === 'function') handlers.onStream(msg.stream, msg.text || '');
+          } else if (msg.type === 'term_need_input') {
+            // Pause execution timeout while waiting on the user at a prompt!
+            clearTimeout(entry.timer);
+            entry.timer = null;
+            if (typeof handlers.onNeedInput === 'function') handlers.onNeedInput();
+          }
+        },
+      };
+      const armTimer = () => {
+        if (entry.timer) clearTimeout(entry.timer);
+        entry.timer = setTimeout(() => {
+          if (lane.pending.has(id)) {
+            lane.pending.delete(id);
+            entry.reject(new Error('TIMEOUT'));
+            destroyLane(lane);
+          }
+        }, timeoutMs);
+      };
+      entry._armTimer = armTimer;
+      lane.pending.set(id, entry);
+      armTimer();
+      try {
+        lane.worker.postMessage({ id, type: 'runFreestyle', sab, stdinStr: '', interactive: true, eof: false });
+      } catch (err) {
+        clearTimeout(entry.timer);
+        lane.pending.delete(id);
+        entry.reject(err);
+      }
+    });
+
+    return {
+      done,
+      sendLine: (line) => {
+        if (settled) return;
+        const entry = lane.pending.get(id);
+        if (entry && entry._armTimer) entry._armTimer();
+        writeBytes(enc.encode(String(line) + '\n'));
+      },
+      sendEof: () => {
+        if (settled) return;
+        const entry = lane.pending.get(id);
+        if (entry && entry._armTimer) entry._armTimer();
+        Atomics.store(ctrl, 0, 3);
+        Atomics.notify(ctrl, 0, 1);
+      },
+      abort: () => {
+        if (settled) return;
+        try {
+          Atomics.store(ctrl, 0, 4);
+          Atomics.notify(ctrl, 0, 1);
+        } catch (_) {}
+        if (myGen === activeFreestyleGen) {
+          window.axiomAbortFreestyle(execLang);
+        }
+      },
+    };
   };
 
   window.axiomExecFreestyle = async (lang, stdinStr, interactive, eof) => {

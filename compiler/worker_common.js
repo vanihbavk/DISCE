@@ -75,6 +75,128 @@
     };
   }
 
+  const SAB_IDLE = 0;
+  const SAB_WAITING = 1;
+  const SAB_DATA = 2;
+  const SAB_EOF = 3;
+  const SAB_ABORT = 4;
+
+  function createLiveStdin(sab, reqId, onBeforeWait) {
+    const ctrl = new Int32Array(sab, 0, 4);
+    const data = new Uint8Array(sab, 16);
+    const enc = new TextEncoder();
+    const dec = new TextDecoder('utf-8');
+    let q = new Uint8Array(0);
+    let qPos = 0;
+    let eofHit = false;
+    let aborted = false;
+
+    function waitNextChunk() {
+      if (eofHit || aborted) return false;
+      if (onBeforeWait) {
+        try { onBeforeWait(); } catch (_) {}
+      }
+      Atomics.store(ctrl, 0, SAB_WAITING);
+      self.postMessage({ type: 'term_need_input', id: reqId });
+      Atomics.wait(ctrl, 0, SAB_WAITING);
+      const st = Atomics.load(ctrl, 0);
+      Atomics.store(ctrl, 0, SAB_IDLE);
+      if (st === SAB_ABORT) {
+        aborted = true;
+        eofHit = true;
+        return false;
+      }
+      if (st === SAB_EOF) {
+        eofHit = true;
+        return false;
+      }
+      if (st === SAB_DATA) {
+        const len = Math.max(0, Math.min(data.length, Atomics.load(ctrl, 1)));
+        q = data.slice(0, len);
+        qPos = 0;
+        return len > 0;
+      }
+      eofHit = true;
+      return false;
+    }
+
+    function readBytes(maxLen) {
+      if (qPos >= q.length) {
+        if (!waitNextChunk()) return new Uint8Array(0);
+      }
+      const n = maxLen > 0 ? Math.min(maxLen, q.length - qPos) : (q.length - qPos);
+      const out = q.slice(qPos, qPos + n);
+      qPos += n;
+      return out;
+    }
+
+    function readByte() {
+      if (qPos >= q.length) {
+        if (!waitNextChunk()) return -1;
+      }
+      return q[qPos++];
+    }
+
+    function readLineStr() {
+      const parts = [];
+      let total = 0;
+      while (true) {
+        if (qPos >= q.length) {
+          if (!waitNextChunk()) {
+            if (total === 0) return null;
+            break;
+          }
+        }
+        const nl = q.indexOf(10, qPos); // '\n'
+        if (nl !== -1) {
+          const chunk = q.slice(qPos, nl);
+          qPos = nl + 1;
+          parts.push(chunk);
+          total += chunk.length;
+          break;
+        }
+        const chunk = q.slice(qPos);
+        qPos = q.length;
+        parts.push(chunk);
+        total += chunk.length;
+      }
+      const merged = new Uint8Array(total);
+      let off = 0;
+      for (const p of parts) { merged.set(p, off); off += p.length; }
+      const s = dec.decode(merged);
+      return s.endsWith('\r') ? s.slice(0, -1) : s;
+    }
+
+    function readAllStr() {
+      const parts = [];
+      let total = 0;
+      while (true) {
+        if (qPos >= q.length) {
+          if (!waitNextChunk()) break;
+        }
+        const chunk = q.slice(qPos);
+        qPos = q.length;
+        parts.push(chunk);
+        total += chunk.length;
+      }
+      const merged = new Uint8Array(total);
+      let off = 0;
+      for (const p of parts) { merged.set(p, off); off += p.length; }
+      return dec.decode(merged);
+    }
+
+    return {
+      readBytes,
+      readByte,
+      readLineStr,
+      readAllStr,
+      isAborted: () => aborted,
+      isEof: () => eofHit,
+      enc,
+      dec,
+    };
+  }
+
   global.DISCE_WORKER = {
     MAX_STDOUT,
     MAX_STDERR,
@@ -86,5 +208,6 @@
     normalizeOutput,
     shapeTestResult,
     shapeCustomResult,
+    createLiveStdin,
   };
 })(self);

@@ -14,6 +14,7 @@ const {
   normalizeOutput,
   shapeTestResult,
   shapeCustomResult,
+  createLiveStdin,
 } = self.DISCE_WORKER;
 
 const CLANG_BASE = 'https://cdn.jsdelivr.net/npm/@live-codes/clang-wasm@0.3.0/assets/';
@@ -264,7 +265,108 @@ self.onmessage = async (ev) => {
         return;
       }
       const stdinStr = String(ev.data.stdinStr || '');
-      const run = await (await ensureCompiler(cachedFreeSrc.isC, '-O0')).run(cachedFreeSrc.src, stdinStr);
+      const compiler = await ensureCompiler(cachedFreeSrc.isC, '-O0');
+      let run;
+      if (ev.data.sab) {
+        // Intercept WASI preview1 fd_read (fd 0) and fd_write (fd 1/2) ONLY for this live freestyle run.
+        const liveStdin = createLiveStdin(ev.data.sab, id);
+        const origInstantiate = WebAssembly.instantiate;
+        const dec = new TextDecoder('utf-8');
+        let streamedOut = '';
+        let streamedErr = '';
+        WebAssembly.instantiate = async function (mod, imports) {
+          const isUserWasi = Boolean(
+            imports &&
+            (imports.wasi_snapshot_preview1 || imports.wasi_unstable) &&
+            !(imports.env && (imports.env.memfs_log || imports.env.host_read))
+          );
+          if (!isUserWasi) {
+            return origInstantiate.call(WebAssembly, mod, imports);
+          }
+          let memRef = null;
+          const wrapWasi = (wasi) => {
+            if (!wasi) return wasi;
+            const origRead = wasi.fd_read;
+            const origWrite = wasi.fd_write;
+            return {
+              ...wasi,
+              fd_read(fd, iovsPtr, iovsLen, nreadPtr) {
+                if (fd !== 0 || !memRef) return origRead.call(wasi, fd, iovsPtr, iovsLen, nreadPtr);
+                const dv = new DataView(memRef.buffer);
+                let total = 0;
+                for (let i = 0; i < iovsLen; i++) {
+                  const ptr = dv.getUint32(iovsPtr + i * 8, true);
+                  const len = dv.getUint32(iovsPtr + i * 8 + 4, true);
+                  if (len === 0) continue;
+                  const chunk = liveStdin.readBytes(len);
+                  if (chunk.length > 0) {
+                    new Uint8Array(memRef.buffer, ptr, chunk.length).set(chunk);
+                    total += chunk.length;
+                  }
+                  if (chunk.length < len) break;
+                }
+                dv.setUint32(nreadPtr, total, true);
+                return 0;
+              },
+              fd_write(fd, iovsPtr, iovsLen, nwrittenPtr) {
+                if ((fd === 1 || fd === 2) && memRef) {
+                  try {
+                    const dv = new DataView(memRef.buffer);
+                    let text = '';
+                    for (let i = 0; i < iovsLen; i++) {
+                      const ptr = dv.getUint32(iovsPtr + i * 8, true);
+                      const len = dv.getUint32(iovsPtr + i * 8 + 4, true);
+                      if (len > 0) {
+                        text += dec.decode(new Uint8Array(memRef.buffer, ptr, len), { stream: true });
+                      }
+                    }
+                    if (text) {
+                      if (fd === 1 && streamedOut.length < MAX_STDOUT) {
+                        const s = text.slice(0, MAX_STDOUT - streamedOut.length);
+                        streamedOut += s;
+                        self.postMessage({ type: 'term_stream', id, stream: 'stdout', text: s });
+                      } else if (fd === 2 && streamedErr.length < MAX_STDERR) {
+                        const s = text.slice(0, MAX_STDERR - streamedErr.length);
+                        streamedErr += s;
+                        self.postMessage({ type: 'term_stream', id, stream: 'stderr', text: s });
+                      }
+                    }
+                  } catch (_) {}
+                }
+                return origWrite.call(wasi, fd, iovsPtr, iovsLen, nwrittenPtr);
+              },
+            };
+          };
+          const patchedImports = imports ? {
+            ...imports,
+            wasi_snapshot_preview1: wrapWasi(imports.wasi_snapshot_preview1),
+            wasi_unstable: wrapWasi(imports.wasi_unstable),
+          } : imports;
+          const result = await origInstantiate.call(WebAssembly, mod, patchedImports);
+          const inst = result && result.instance ? result.instance : result;
+          if (inst && inst.exports && inst.exports.memory) memRef = inst.exports.memory;
+          return result;
+        };
+        try {
+          run = await compiler.run(cachedFreeSrc.src, '');
+        } finally {
+          WebAssembly.instantiate = origInstantiate;
+        }
+        self.postMessage({
+          id,
+          ok: true,
+          res: {
+            needs_input: false,
+            streamed: true,
+            exit_code: run.exitCode == null ? 1 : run.exitCode,
+            elapsed_ms: Math.round(run.runMs || 0),
+            stdout_str: (streamedOut || run.stdout || '').slice(0, MAX_STDOUT),
+            stderr_str: (streamedErr || run.stderr || '').slice(0, MAX_STDERR),
+          },
+        });
+        return;
+      }
+      run = await compiler.run(cachedFreeSrc.src, stdinStr);
       self.postMessage({
         id,
         ok: true,

@@ -21,6 +21,7 @@ let pyodide = null;
 let pyReadyPromise = null;
 let pyCheckFn = null;
 let pyExecFn = null;
+let pyExecLiveFn = null;
 const testsByLevel = new Map();
 
 let cachedTestLevelId = null;
@@ -98,6 +99,114 @@ class _InteractiveStdin(io.StringIO):
             raise _NeedsInput()
         return super().read(size)
 
+class _LiveStreamOut(io.TextIOBase):
+    def __init__(self, cb, limit):
+        self._cb = cb
+        self._limit = limit
+        self._written = 0
+        self._buf = []
+
+    def writable(self):
+        return True
+
+    def write(self, s):
+        if not s:
+            return 0
+        rem = self._limit - self._written
+        if rem <= 0:
+            return len(s)
+        chunk = str(s)[:rem]
+        self._buf.append(chunk)
+        self._written += len(chunk)
+        if chunk:
+            self._cb(chunk)
+        return len(s)
+
+    def flush(self):
+        pass
+
+    def getvalue(self):
+        return "".join(self._buf)
+
+class _LiveStdin(io.TextIOBase):
+    def __init__(self, read_line_cb, read_all_cb):
+        self._rl = read_line_cb
+        self._ra = read_all_cb
+        self._buf = ""
+
+    def readable(self):
+        return True
+
+    def readline(self, size=-1):
+        if size == 0:
+            return ""
+        if not self._buf:
+            line = self._rl()
+            if line is None:
+                return ""
+            self._buf = line
+        if size is not None and size > 0 and len(self._buf) > size:
+            out = self._buf[:size]
+            self._buf = self._buf[size:]
+            return out
+        out = self._buf
+        self._buf = ""
+        return out
+
+    def read(self, size=-1):
+        if size == 0:
+            return ""
+        if size is None or size < 0:
+            rest = self._buf + self._ra()
+            self._buf = ""
+            return rest
+        while len(self._buf) < size:
+            line = self._rl()
+            if line is None:
+                break
+            self._buf += line
+        out = self._buf[:size]
+        self._buf = self._buf[size:]
+        return out
+
+def _disce_exec_live(code_str, read_line_cb, read_all_cb, out_cb, err_cb):
+    old_in, old_out, old_err = sys.stdin, sys.stdout, sys.stderr
+    old_limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(2000)
+    sys.stdin = _LiveStdin(read_line_cb, read_all_cb)
+    out_buf = _LiveStreamOut(out_cb, _MAX_STDOUT)
+    err_buf = _LiveStreamOut(err_cb, _MAX_STDERR)
+    sys.stdout = out_buf
+    sys.stderr = err_buf
+    ns = {"__name__": "__main__"}
+    rc = 0
+    try:
+        compiled, comp_err = _disce_compile(code_str)
+        if compiled is None:
+            err_buf.write(comp_err + "\\n")
+            rc = 1
+        else:
+            exec(compiled, ns)
+    except SystemExit as e:
+        if e.code is None:
+            rc = 0
+        elif isinstance(e.code, bool):
+            rc = int(e.code)
+        elif isinstance(e.code, int):
+            rc = e.code
+        else:
+            print(e.code, file=err_buf)
+            rc = 1
+    except Exception:
+        exc_type, exc_val, exc_tb = sys.exc_info()
+        tb = exc_tb.tb_next if exc_tb and exc_tb.tb_next else exc_tb
+        err_buf.write("".join(traceback.format_exception(exc_type, exc_val, tb)))
+        rc = 1
+    finally:
+        sys.stdin, sys.stdout, sys.stderr = old_in, old_out, old_err
+        sys.setrecursionlimit(old_limit)
+    return [rc, out_buf.getvalue(), err_buf.getvalue(), False]
+
 def _disce_exec(code_str, stdin_str, interactive=False, eof=False):
     old_in, old_out, old_err = sys.stdin, sys.stdout, sys.stderr
     old_limit = sys.getrecursionlimit()
@@ -150,6 +259,10 @@ function resetPyodide() {
     try { pyExecFn.destroy(); } catch (_) {}
     pyExecFn = null;
   }
+  if (pyExecLiveFn) {
+    try { pyExecLiveFn.destroy(); } catch (_) {}
+    pyExecLiveFn = null;
+  }
   pyodide = null;
   pyReadyPromise = null;
 }
@@ -164,6 +277,7 @@ async function ensurePyodide() {
     await pyodide.runPythonAsync(PY_HARNESS);
     pyCheckFn = pyodide.globals.get('_disce_check');
     pyExecFn = pyodide.globals.get('_disce_exec');
+    pyExecLiveFn = pyodide.globals.get('_disce_exec_live');
   })().catch((err) => {
     resetPyodide();
     throw err;
@@ -342,7 +456,84 @@ self.onmessage = async (ev) => {
         return;
       }
       const t0 = performance.now();
-      const run = execPython(cachedFreeCode, String(ev.data.stdinStr || ''), !!ev.data.interactive, !!ev.data.eof);
+      let run;
+      if (ev.data.sab && pyExecLiveFn) {
+        const ctrl = new Int32Array(ev.data.sab, 0, 4);
+        const data = new Uint8Array(ev.data.sab, 16);
+        let q = new Uint8Array(0);
+        let qPos = 0;
+        let eofHit = false;
+        const waitNext = () => {
+          if (eofHit) return false;
+          Atomics.store(ctrl, 0, 1);
+          self.postMessage({ type: 'term_need_input', id });
+          Atomics.wait(ctrl, 0, 1);
+          const st = Atomics.load(ctrl, 0);
+          Atomics.store(ctrl, 0, 0);
+          if (st === 3 || st === 4) { eofHit = true; return false; }
+          if (st === 2) {
+            const len = Math.max(0, Math.min(data.length, Atomics.load(ctrl, 1)));
+            q = data.slice(0, len);
+            qPos = 0;
+            return len > 0;
+          }
+          eofHit = true;
+          return false;
+        };
+        const readLineKeepNl = () => {
+          const parts = [];
+          let total = 0;
+          while (true) {
+            if (qPos >= q.length) {
+              if (!waitNext()) return total === 0 ? null : DEC.decode(mergeBytes(parts, total));
+            }
+            const nl = q.indexOf(10, qPos);
+            if (nl !== -1) {
+              const chunk = q.slice(qPos, nl + 1);
+              qPos = nl + 1;
+              parts.push(chunk);
+              total += chunk.length;
+              return DEC.decode(mergeBytes(parts, total)).replace(/\r\n$/, '\n');
+            }
+            const chunk = q.slice(qPos);
+            qPos = q.length;
+            parts.push(chunk);
+            total += chunk.length;
+          }
+        };
+        const readAllStr = () => {
+          const parts = [];
+          let total = 0;
+          while (true) {
+            if (qPos >= q.length) {
+              if (!waitNext()) break;
+            }
+            const chunk = q.slice(qPos);
+            qPos = q.length;
+            parts.push(chunk);
+            total += chunk.length;
+          }
+          return DEC.decode(mergeBytes(parts, total)).replace(/\r\n/g, '\n');
+        };
+        const mergeBytes = (parts, total) => {
+          const merged = new Uint8Array(total);
+          let off = 0;
+          for (const p of parts) { merged.set(p, off); off += p.length; }
+          return merged;
+        };
+        const outCb = (txt) => self.postMessage({ type: 'term_stream', id, stream: 'stdout', text: String(txt) });
+        const errCb = (txt) => self.postMessage({ type: 'term_stream', id, stream: 'stderr', text: String(txt) });
+        let resProxy = null;
+        try {
+          resProxy = pyExecLiveFn(cachedFreeCode, readLineKeepNl, readAllStr, outCb, errCb);
+          const arr = resProxy.toJs({ create_proxies: false });
+          run = { exit_code: arr[0], stdout_str: arr[1], stderr_str: arr[2], needs_input: false, streamed: true };
+        } finally {
+          if (resProxy) resProxy.destroy();
+        }
+      } else {
+        run = execPython(cachedFreeCode, String(ev.data.stdinStr || ''), !!ev.data.interactive, !!ev.data.eof);
+      }
       const elapsed_ms = Math.round(performance.now() - t0);
       self.postMessage({ id, ok: true, res: { ...run, elapsed_ms } });
       return;

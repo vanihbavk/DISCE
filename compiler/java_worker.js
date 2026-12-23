@@ -54,7 +54,21 @@ function ensureRuntime() {
   runtimePromise = (async () => {
     const res = await fetch(JAVA_WORKER_URL);
     if (!res.ok) throw new Error(`Failed to fetch Java worker (${res.status})`);
-    const code = await res.text();
+    let code = await res.text();
+    // Patch worker-java.js so freestyle runs can pass a SharedArrayBuffer for real blocking System.in & live stdout/stderr streaming.
+    const oldRead = 'v.readStdin=()=>o<s.length?s[o++]:-1,v.putcharStdout=T=>{c+=String.fromCharCode(T&65535)},v.putcharStderr=T=>{i+=String.fromCharCode(T&65535)}';
+    const newRead = 'let _live=globalThis.__disceLiveSab,_lc=_live?new Int32Array(_live,0,4):null,_ld=_live?new Uint8Array(_live,16):null,_lq=new Uint8Array(0),_lp=0,_leof=false,_eol=false,_so="",_se="",_fl=()=>{if(_so){self.postMessage({type:"term_stream",stream:"stdout",text:_so});_so=""}if(_se){self.postMessage({type:"term_stream",stream:"stderr",text:_se});_se=""}};globalThis.__disceJavaFlush=_fl;v.readStdin=()=>{if(!_live)return o<s.length?s[o++]:-1;if(_lp<_lq.length){let b=_lq[_lp++];if(b===10)_eol=true;return b}if(_eol){_eol=false;return-1}if(_leof)return-1;_fl();Atomics.store(_lc,0,1);self.postMessage({type:"term_need_input"});Atomics.wait(_lc,0,1);let st=Atomics.load(_lc,0);Atomics.store(_lc,0,0);if(st!==2){_leof=true;return-1}let n=Math.max(0,Math.min(_ld.length,Atomics.load(_lc,1)));_lq=_ld.slice(0,n);_lp=0;if(_lp<_lq.length){let b=_lq[_lp++];if(b===10)_eol=true;return b}return-1},v.putcharStdout=T=>{let ch=String.fromCharCode(T&65535);c+=ch;if(_live){_so+=ch;if(ch==="\\n"||_so.length>=64)_fl()}},v.putcharStderr=T=>{let ch=String.fromCharCode(T&65535);i+=ch;if(_live){_se+=ch;if(ch==="\\n"||_se.length>=64)_fl()}}';
+    if (code.includes(oldRead)) {
+      code = code.replace(oldRead, newRead);
+      code = code.replace(
+        'if(e==="run")try{let r=await pt(t.data.source,t.data.mainClass||"Main",t.data.input||"",t.data.platform||"posix");',
+        'if(e==="run")try{globalThis.__disceLiveSab=t.data.sab||null;globalThis.__disceJavaFlush=null;let r=await pt(t.data.source,t.data.mainClass||"Main",t.data.input||"",t.data.platform||"posix");if(globalThis.__disceJavaFlush)globalThis.__disceJavaFlush();globalThis.__disceLiveSab=null;globalThis.__disceJavaFlush=null;'
+      );
+      code = code.replace(
+        'if(performance.now()-w>Me)throw new Error(`program did not finish within ${Me} ms`);',
+        'if(!globalThis.__disceLiveSab&&performance.now()-w>Me)throw new Error(`program did not finish within ${Me} ms`);'
+      );
+    }
     const blob = new Blob([code], { type: 'text/javascript' });
     const blobUrl = URL.createObjectURL(blob);
     let urlRevoked = false;
@@ -104,6 +118,7 @@ function ensureRuntime() {
         input: activeRun.options.input ?? '',
         mainClass: activeRun.options.mainClass || 'Main',
         platform: 'posix',
+        sab: activeRun.options.sab || null,
       });
     };
 
@@ -121,6 +136,12 @@ function ensureRuntime() {
         revokeUrl();
         try { worker.terminate(); } catch (_) {}
         failAllPending(new Error(String(msg.error || 'Java runtime init failed')));
+        return;
+      }
+      if (msg.type === 'term_stream' || msg.type === 'term_need_input') {
+        if (activeRun && activeRun.options && activeRun.options.reqId != null) {
+          self.postMessage({ ...msg, id: activeRun.options.reqId });
+        }
         return;
       }
       if (msg.type === 'result') {
@@ -503,13 +524,20 @@ self.onmessage = async (ev) => {
         return;
       }
       const stdinStr = String(ev.data.stdinStr || '');
-      const run = await (await ensureRuntime()).run(cachedFreeSrc.source, { input: stdinStr, mainClass: cachedFreeSrc.mainClass });
+      const hasSab = Boolean(ev.data.sab);
+      const run = await (await ensureRuntime()).run(cachedFreeSrc.source, {
+        input: stdinStr,
+        mainClass: cachedFreeSrc.mainClass,
+        sab: ev.data.sab || null,
+        reqId: id,
+      });
       const tle = Boolean(run.timedOut);
       self.postMessage({
         id,
         ok: true,
         res: {
           needs_input: false,
+          streamed: hasSab,
           status: tle ? 'TLE' : (run.exitCode !== 0 ? 'RE' : 'OK'),
           exit_code: run.exitCode,
           elapsed_ms: Math.round(run.runMs || 0),

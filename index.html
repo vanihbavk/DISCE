@@ -3820,28 +3820,32 @@
     white-space: pre-wrap;
     word-break: break-word;
     margin: 0;
+    display: inline;
   }
   .term-err { color: var(--err); }
   .term-echo { color: #48c98a; }
   .term-meta { color: #8d887a; }
   .term-input-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 2px;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0;
+    min-width: 180px;
+    max-width: 100%;
+    vertical-align: baseline;
   }
+  .term-input-row.hidden { display: none; }
   .term-prompt-caret {
-    color: #48c98a;
-    flex-shrink: 0;
-    user-select: none;
+    display: none;
   }
   .term-input {
     flex: 1;
-    min-width: 0;
+    min-width: 120px;
+    width: auto;
     background: transparent;
     border: none;
     outline: none;
     color: #48c98a;
+    caret-color: #48c98a;
     font-family: var(--font-mono);
     font-size: 12.5px;
     line-height: 1.5;
@@ -4435,6 +4439,9 @@
           <button type="button" class="seg-btn" data-lang="java">Java</button>
           <button type="button" class="seg-btn" data-lang="python">Python</button>
         </div>
+        <button type="button" class="icon-btn" id="miniClearBtn" title="Clear Current Language Code" aria-label="Clear Current Language Code">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+        </button>
         <button type="button" class="icon-btn" id="miniSettingsBtn" title="Editor Settings" aria-label="Scratchpad Settings">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
@@ -4478,7 +4485,7 @@
       <pre class="term-log" id="termLog"></pre>
       <div class="term-input-row hidden" id="termInputRow">
         <span class="term-prompt-caret">&gt;</span>
-        <input class="term-input" id="termInput" type="text" autocomplete="off" spellcheck="false" placeholder="type input and press Enter...">
+        <input class="term-input" id="termInput" type="text" autocomplete="off" spellcheck="false" aria-label="Terminal input">
       </div>
     </div>
   </div>
@@ -7993,6 +8000,11 @@
       clearTimeout(termSession.coldTimer);
       termSession.coldTimer = null;
     }
+    if (termSession.live) {
+      try { termSession.live.abort(); } catch (_) {}
+      termSession.live = null;
+    }
+    termSession.waitingLive = false;
     try {
       if (typeof window.axiomAbortFreestyle === 'function') window.axiomAbortFreestyle();
       else if (typeof window.axiomAbortEval === 'function') window.axiomAbortEval();
@@ -8048,12 +8060,35 @@
 
   async function runMiniIde() {
     const lang = state.miniLang;
+    const rawCode = String(miniInput.value || '');
+    if (!rawCode.trim()) {
+      termSession.runId++;
+      if (termSession.live) {
+        try { termSession.live.abort(); } catch (_) {}
+        termSession.live = null;
+      }
+      termSession.waitingLive = false;
+      termSession.active = false;
+      termSession.stepping = false;
+      $('termLog').textContent = '';
+      $('termInputRow').classList.add('hidden');
+      $('termEofBtn').classList.add('hidden');
+      $('termModal').classList.remove('hidden');
+      setTermStatus('Error', 'err');
+      appendTermSpan('No Code', 'term-err');
+      return;
+    }
     if (!(await isHeavyLangInstalled(lang))) {
       await openLangPackModal({ target: 'mini', lang });
       return;
     }
     termSession.runId++;
     const myRunId = termSession.runId;
+    if (termSession.live) {
+      try { termSession.live.abort(); } catch (_) {}
+      termSession.live = null;
+    }
+    termSession.waitingLive = false;
     termSession.active = true;
     termSession.stepping = false;
     termSession.lang = lang;
@@ -8086,7 +8121,46 @@
         return;
       }
       setTermStatus('Running...', 'wait');
-      await stepTerminal(false);
+      if (typeof window.axiomLiveSupported === 'function' && window.axiomLiveSupported() && typeof window.axiomExecFreestyleLive === 'function') {
+        let streamedAny = false;
+        const live = window.axiomExecFreestyleLive(lang, {
+          onStream: (stream, text) => {
+            if (!termSession.active || myRunId !== termSession.runId || !text) return;
+            streamedAny = true;
+            appendTermSpan(text, stream === 'stderr' ? 'term-err' : '');
+          },
+          onNeedInput: () => {
+            if (!termSession.active || myRunId !== termSession.runId) return;
+            termSession.waitingLive = true;
+            setTermStatus('Waiting for input', 'wait');
+            $('termInputRow').classList.remove('hidden');
+            $('termEofBtn').classList.remove('hidden');
+            $('termInput').value = '';
+            $('termInput').focus();
+            $('termBody').scrollTop = $('termBody').scrollHeight;
+          },
+        });
+        termSession.live = live;
+        const res = await live.done;
+        if (!termSession.active || myRunId !== termSession.runId) return;
+        termSession.live = null;
+        termSession.waitingLive = false;
+        $('termInputRow').classList.add('hidden');
+        $('termEofBtn').classList.add('hidden');
+        if (res.aborted) return;
+        if (!res.streamed && !streamedAny) {
+          if (res.stdout_str) appendTermSpan(res.stdout_str, '');
+          if (res.stderr_str) appendTermSpan((res.stdout_str && !res.stdout_str.endsWith('\n') ? '\n' : '') + res.stderr_str, 'term-err');
+        } else if (res.timed_out) {
+          setTermStatus('Timed out', 'err');
+          appendTermSpan('\n[timed out]\n', 'term-meta');
+          return;
+        }
+        setTermStatus('', '');
+        appendTermSpan(`\n[process exited with code ${res.exit_code}]\n`, 'term-meta');
+      } else {
+        await stepTerminal(false);
+      }
     } catch (err) {
       if (termSession.coldTimer) {
         clearTimeout(termSession.coldTimer);
@@ -8101,11 +8175,43 @@
   $('termCloseBtn').onclick = closeTerminal;
   $('termModal').onclick = e => { if (e.target === $('termModal')) closeTerminal(); };
   $('termRerunBtn').onclick = runMiniIde;
-  $('termEofBtn').onclick = () => stepTerminal(true);
+  $('termEofBtn').onclick = () => {
+    if (termSession.live && termSession.waitingLive) {
+      termSession.waitingLive = false;
+      $('termInputRow').classList.add('hidden');
+      $('termEofBtn').classList.add('hidden');
+      setTermStatus('Running...', 'wait');
+      termSession.live.sendEof();
+      return;
+    }
+    stepTerminal(true);
+  };
   $('termBody').onclick = () => {
     if (!$('termInputRow').classList.contains('hidden')) $('termInput').focus();
   };
   $('termInput').addEventListener('keydown', e => {
+    if (termSession.live) {
+      if (!termSession.waitingLive) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const line = $('termInput').value;
+        $('termInput').value = '';
+        termSession.waitingLive = false;
+        $('termInputRow').classList.add('hidden');
+        $('termEofBtn').classList.add('hidden');
+        appendTermSpan(line + '\n', 'term-echo');
+        setTermStatus('Running...', 'wait');
+        termSession.live.sendLine(line);
+      } else if (e.ctrlKey && (e.key === 'd' || e.key === 'D')) {
+        e.preventDefault();
+        termSession.waitingLive = false;
+        $('termInputRow').classList.add('hidden');
+        $('termEofBtn').classList.add('hidden');
+        setTermStatus('Running...', 'wait');
+        termSession.live.sendEof();
+      }
+      return;
+    }
     if (termSession.stepping) return;
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -8533,6 +8639,13 @@
     $('miniExpandBtn').innerHTML = expanded ? MINI_MIN_ICON : MINI_MAX_ICON;
     $('miniExpandBtn').title = expanded ? 'Restore Size' : 'Maximize Scratchpad';
     updateMiniEditorView();
+  };
+  $('miniClearBtn').onclick = () => {
+    setMiniBufferFor(state.miniLang, '');
+    miniInput.value = '';
+    updateMiniEditorView();
+    if (typeof scheduleLocalSaveOnly === 'function') scheduleLocalSaveOnly();
+    miniInput.focus();
   };
   $('miniRunBtn').onclick = runMiniIde;
 

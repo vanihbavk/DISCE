@@ -13,6 +13,7 @@ const {
   normalizeOutput,
   shapeTestResult,
   shapeCustomResult,
+  createLiveStdin,
 } = self.DISCE_WORKER;
 
 class NeedsInputError extends Error {
@@ -162,6 +163,7 @@ function compileJs(codeStr) {
       'readAll',
       'readLine',
       'require',
+      'process',
       'self',
       'globalThis',
       'postMessage',
@@ -181,20 +183,26 @@ function compileJs(codeStr) {
   }
 }
 
-function execJs(fn, stdinStr, interactive = false, eof = false) {
+function execJs(fn, stdinStr, interactive = false, eof = false, live = null) {
   const text = String(stdinStr || '');
   let pos = 0;
   let stdout = '';
   let stderr = '';
 
   const appendOut = (s) => {
+    const str = String(s);
     if (stdout.length < MAX_STDOUT) {
-      stdout += s.slice(0, MAX_STDOUT - stdout.length);
+      const slice = str.slice(0, MAX_STDOUT - stdout.length);
+      stdout += slice;
+      if (live && slice) self.postMessage({ type: 'term_stream', id: live.id, stream: 'stdout', text: slice });
     }
   };
   const appendErr = (s) => {
+    const str = String(s);
     if (stderr.length < MAX_STDERR) {
-      stderr += s.slice(0, MAX_STDERR - stderr.length);
+      const slice = str.slice(0, MAX_STDERR - stderr.length);
+      stderr += slice;
+      if (live && slice) self.postMessage({ type: 'term_stream', id: live.id, stream: 'stderr', text: slice });
     }
   };
 
@@ -213,6 +221,7 @@ function execJs(fn, stdinStr, interactive = false, eof = false) {
   };
 
   const readAll = () => {
+    if (live) return live.stdin.readAllStr();
     if (interactive && !eof && pos >= text.length) {
       throw new NeedsInputError();
     }
@@ -222,6 +231,7 @@ function execJs(fn, stdinStr, interactive = false, eof = false) {
   };
 
   const readLine = () => {
+    if (live) return live.stdin.readLineStr();
     if (pos >= text.length) {
       if (interactive && !eof) throw new NeedsInputError();
       return null;
@@ -237,6 +247,13 @@ function execJs(fn, stdinStr, interactive = false, eof = false) {
       pos = nl + 1;
     }
     return line.endsWith('\r') ? line.slice(0, -1) : line;
+  };
+
+  const sandboxProcess = {
+    stdout: { write: (s) => { appendOut(s); return true; } },
+    stderr: { write: (s) => { appendErr(s); return true; } },
+    stdin: { fd: 0 },
+    exit: (code = 0) => { const e = new Error('__DISCE_EXIT__'); e._disceExit = Number(code) || 0; throw e; },
   };
 
   const sandboxRequire = (mod) => {
@@ -255,9 +272,11 @@ function execJs(fn, stdinStr, interactive = false, eof = false) {
   let exitCode = 0;
   let needsInput = false;
   try {
-    fn(sandboxConsole, readAll, readLine, sandboxRequire, undefined, undefined, undefined, undefined, undefined, undefined, undefined);
+    fn(sandboxConsole, readAll, readLine, sandboxRequire, sandboxProcess, undefined, undefined, undefined, undefined, undefined, undefined, undefined);
   } catch (err) {
-    if (err instanceof NeedsInputError) {
+    if (err && typeof err._disceExit === 'number') {
+      exitCode = err._disceExit;
+    } else if (err instanceof NeedsInputError) {
       needsInput = true;
       exitCode = null;
     } else {
@@ -272,6 +291,7 @@ function execJs(fn, stdinStr, interactive = false, eof = false) {
     stdout_str: stdout,
     stderr_str: stderr,
     elapsed_ms,
+    streamed: Boolean(live),
   };
 }
 
@@ -380,7 +400,8 @@ self.onmessage = async (ev) => {
         self.postMessage({ id, ok: true, res: { exit_code: -1, elapsed_ms: 0, stdout_str: '', stderr_str: 'No code loaded.' } });
         return;
       }
-      const run = execJs(cachedFreeFn, ev.data.stdinStr || '', !!ev.data.interactive, !!ev.data.eof);
+      const live = ev.data.sab ? { id, stdin: createLiveStdin(ev.data.sab, id) } : null;
+      const run = execJs(cachedFreeFn, ev.data.stdinStr || '', !!ev.data.interactive, !!ev.data.eof, live);
       self.postMessage({ id, ok: true, res: run });
       return;
     }
