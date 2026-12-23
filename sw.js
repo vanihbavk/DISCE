@@ -1,8 +1,9 @@
 'use strict';
 
-const APP_CACHE = 'disce-app-f0f1d436';
+const APP_CACHE = 'disce-app-lofi-cc0-v3';
 const DATA_CACHE = `${APP_CACHE}-data`;
 const PACK_CACHE = 'disce-lang-packs';
+const AUDIO_CACHE = 'disce-audio-v1';
 
 const ASSETS = [
   './',
@@ -70,7 +71,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((k) => k !== APP_CACHE && k !== DATA_CACHE && k !== PACK_CACHE)
+          .filter((k) => k !== APP_CACHE && k !== DATA_CACHE && k !== PACK_CACHE && k !== AUDIO_CACHE)
           .map((k) => caches.delete(k))
       )
     ).then(() => self.clients.claim())
@@ -91,6 +92,24 @@ self.addEventListener('fetch', (event) => {
         cache.match(event.request).then((cached) => {
           if (cached) return cached;
           return fetch(event.request);
+        })
+      )
+    );
+    return;
+  }
+
+  const isAudioCdn = url.startsWith('https://cdn.jsdelivr.net/gh/vanihbavk/DISCE@main/assets/audio/');
+  if (isAudioCdn) {
+    event.respondWith(
+      caches.open(AUDIO_CACHE).then((cache) =>
+        cache.match(event.request).then((cached) => {
+          if (cached) return cached;
+          return fetch(event.request).then((res) => {
+            if (res && res.status === 200) {
+              event.waitUntil(cache.put(event.request, res.clone()).catch(() => {}));
+            }
+            return res;
+          });
         })
       )
     );

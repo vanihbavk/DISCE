@@ -1098,9 +1098,186 @@
     background: var(--ide-sel);
     border-color: var(--ide-green-muted);
   }
-  #lofiBtn.active {
+  .lofi-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
+    border: 1px solid var(--border, rgba(128,128,128,0.28));
+    border-radius: 7px;
+    background: transparent;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .lofi-wrap:hover {
+    border-color: var(--fg-muted);
+  }
+  .lofi-wrap.active {
+    border-color: var(--ide-green-muted);
+    background: rgba(97, 168, 130, 0.06);
+  }
+  .lofi-wrap #lofiBtn {
+    width: 30px;
+    height: 100%;
+    border: none !important;
+    border-radius: 6px 0 0 6px;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 0;
+  }
+  .lofi-wrap #lofiBtn.active {
+    color: var(--ide-green);
+  }
+  .lofi-wrap #lofiBtn:hover {
+    background: var(--ide-sel, rgba(128,128,128,0.12)) !important;
+  }
+  .lofi-menu-btn {
+    width: 20px;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-left: 1px solid var(--border, rgba(128,128,128,0.24));
+    border-radius: 0 6px 6px 0;
+    background: transparent;
+    color: var(--fg-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0.78;
+    transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  }
+  .lofi-wrap.active .lofi-menu-btn {
+    border-left-color: var(--ide-green-muted);
+    color: var(--ide-green);
+    opacity: 0.85;
+  }
+  .lofi-menu-btn:hover,
+  .lofi-menu-btn.open {
+    opacity: 1;
+    color: var(--fg);
+    background: var(--ide-sel, rgba(128,128,128,0.12));
+  }
+  .lofi-wrap.active .lofi-menu-btn:hover,
+  .lofi-wrap.active .lofi-menu-btn.open {
+    color: var(--ide-green);
+  }
+  .lofi-popover {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: 274px;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--bg-panel, var(--bg));
+    border: 1px solid var(--border);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.30);
+    z-index: 900;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-family: 'Skinny Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    -webkit-font-smoothing: antialiased;
+  }
+  .lofi-popover.hidden { display: none; }
+  .lofi-pop-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+  }
+  .lofi-modes {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    max-height: 262px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  .lofi-track-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .lofi-track-sub {
+    font-size: 10px;
+    color: var(--fg-muted);
+    opacity: 0.68;
+    letter-spacing: 0.02em;
+  }
+  .lofi-credit {
+    font-size: 10px;
+    line-height: 1.45;
+    color: var(--fg-muted);
+    opacity: 0.78;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+    letter-spacing: 0.01em;
+  }
+  .lofi-credit a {
+    color: var(--ide-green);
+    text-decoration: none;
+  }
+  .lofi-credit a:hover { text-decoration: underline; }
+  .lofi-mode-btn {
+    width: 100%;
+    text-align: left;
+    padding: 7px 9px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--fg-muted);
+    font-family: 'Skinny Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    letter-spacing: 0.01em;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  }
+  .lofi-mode-btn:hover {
+    color: var(--fg);
+    background: var(--ide-sel, rgba(128,128,128,0.10));
+  }
+  .lofi-mode-btn.active {
     color: var(--ide-green);
     border-color: var(--ide-green-muted);
+    background: var(--ide-sel, rgba(128,128,128,0.14));
+  }
+  .lofi-mode-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--ide-green);
+    opacity: 0;
+  }
+  .lofi-mode-btn.active .lofi-mode-dot { opacity: 0.95; }
+  .lofi-vol-row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+  }
+  .lofi-vol-lbl {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+  }
+  .lofi-vol-slider {
+    width: 100%;
+    height: 4px;
+    accent-color: var(--ide-green);
+    cursor: pointer;
   }
   .icon-btn svg {
     width: 16px;
@@ -3700,9 +3877,28 @@
       <button type="button" class="icon-btn" id="shortcutsBtn" title="Help &amp; Shortcuts (?)" aria-label="Help and Shortcuts">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
       </button>
-      <button type="button" class="icon-btn" id="lofiBtn" title="Toggle Lofi Focus Audio" aria-label="Toggle Lofi Focus Audio" aria-pressed="false">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
-      </button>
+      <div class="lofi-wrap" id="lofiWrap">
+        <button type="button" class="icon-btn" id="lofiBtn" title="Toggle Lofi Focus Audio (Right-click for modes)" aria-label="Toggle Lofi Focus Audio" aria-pressed="false">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+        </button>
+        <button type="button" class="lofi-menu-btn" id="lofiMenuBtn" title="Audio Modes &amp; Volume" aria-label="Audio Modes and Volume" aria-expanded="false" aria-controls="lofiPopover">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="lofi-popover hidden" id="lofiPopover" role="menu" aria-label="Focus Audio Settings">
+          <div class="lofi-pop-head">
+            <span>Focus Audio</span>
+            <span id="lofiStateLbl">Off</span>
+          </div>
+          <div class="lofi-modes" id="lofiTrackList"></div>
+          <div class="lofi-vol-row">
+            <div class="lofi-vol-lbl"><span>Volume</span><span id="lofiVolPct">75%</span></div>
+            <input type="range" class="lofi-vol-slider" id="lofiVolSlider" min="0" max="100" value="75" aria-label="Focus audio volume">
+          </div>
+          <div class="lofi-credit">
+            Audio: <a href="https://github.com/btahir/open-lofi" target="_blank" rel="noopener">OpenLo-Fi</a> by btahir &middot; <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0 1.0</a> public domain
+          </div>
+        </div>
+      </div>
       <button type="button" class="drill-top-btn" id="topSheetsBtn" title="Level -1: Brief Sheets & Foundations" aria-label="Open Level -1 Brief Sheets">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
         <span>LEVEL -1</span>
@@ -4466,6 +4662,12 @@
     }
     for (const bk of ['spacesForTab', 'lineWrap', 'lineNumbers', 'smartIndent', 'bracketCompletion']) {
       if (typeof raw[bk] === 'boolean') state.settings[bk] = raw[bk];
+    }
+    if (typeof raw.audioTrack === 'number' && Number.isFinite(raw.audioTrack)) {
+      state.settings.audioTrack = Math.max(0, Math.min(9, Math.round(raw.audioTrack)));
+    }
+    if (typeof raw.audioVolume === 'number' && Number.isFinite(raw.audioVolume)) {
+      state.settings.audioVolume = Math.max(0, Math.min(1, raw.audioVolume));
     }
   }
   function sanitizeObjectMap(obj) {
@@ -6939,6 +7141,8 @@
     try { window.axiomSetFullscreen(false); } catch (_) {}
     state.mode = 'practice';
     state.showingSolution = false;
+    const _pt1 = document.querySelector('.mobile-pane-tab[data-pane="problem"]');
+    if (_pt1) _pt1.textContent = 'Problem';
     authGateScreen.classList.add('hidden');
     topbar.classList.remove('hidden');
     levelScreen.classList.add('hidden');
@@ -6992,6 +7196,8 @@
     stopDrillWatchers();
     state.mode = 'drill';
     state.showingSolution = false;
+    const _pt2 = document.querySelector('.mobile-pane-tab[data-pane="problem"]');
+    if (_pt2) _pt2.textContent = 'Problem';
     state.drillBuffers = {
       c: state.questions.map(q => q.starter_code),
       js: state.questions.map(q => q.js_starter_code || ''),
@@ -7184,6 +7390,8 @@
     $('solutionView').classList.toggle('hidden', !state.showingSolution);
     $('backToQBtn').classList.toggle('hidden', !state.showingSolution);
     $('viewSolutionBtn').classList.toggle('active', state.showingSolution);
+    const problemTabBtn = document.querySelector('.mobile-pane-tab[data-pane="problem"]');
+    if (problemTabBtn) problemTabBtn.textContent = state.showingSolution ? 'Solution' : 'Problem';
 
     const q = state.questions[state.idx];
     if (state.showingSolution) {
@@ -7560,7 +7768,7 @@
               endDrill(`All ${state.questions.length} questions solved`);
             }
           }, 700);
-        } else if (!wasShowingSolution && Array.isArray(state.solved[evalLevelId])) {
+        } else if (Array.isArray(state.solved[evalLevelId])) {
           state.solved[evalLevelId][evalIdx] = true;
           scheduleSave();
           flushCloudPushNow();
@@ -8317,248 +8525,368 @@
     flushCloudPushNow();
   };
 
-  // Baked-in Option 1 Lofi Focus Audio (Chords 20%, Beat 80%, Master 75%)
+  // Focus Audio Player — CC0 1.0 Public Domain Tracks (OpenLo-Fi by btahir)
   (() => {
-    const MASTER_VOL = 0.75;
-    const CHORD_VOL = 0.20;
-    const BEAT_VOL = 0.80;
-    const PROGS = [
-      [
-        { bass: 38, notes: [53, 57, 60, 64] },
-        { bass: 43, notes: [53, 57, 59, 64] },
-        { bass: 36, notes: [52, 55, 59, 62] },
-        { bass: 45, notes: [55, 60, 64, 71] },
-      ],
-      [
-        { bass: 41, notes: [53, 57, 60, 64] },
-        { bass: 40, notes: [52, 55, 59, 62] },
-        { bass: 38, notes: [53, 57, 60, 64] },
-        { bass: 36, notes: [52, 55, 59, 62] },
-      ],
-      [
-        { bass: 45, notes: [55, 60, 64, 71] },
-        { bass: 41, notes: [53, 57, 60, 64] },
-        { bass: 38, notes: [53, 57, 60, 64] },
-        { bass: 40, notes: [52, 56, 59, 65] },
-      ],
+    const TRACK_KEY = 'disce_lofi_track';
+    const VOL_KEY = 'disce_lofi_vol';
+    const CACHE_NAME = 'disce-audio-v1';
+    const IS_LOCAL = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    const AUDIO_BASE = IS_LOCAL
+      ? './assets/audio/'
+      : 'https://cdn.jsdelivr.net/gh/vanihbavk/DISCE@main/assets/audio/';
+
+    const TRACKS = [
+      { file: '2-am-debug-loop.mp3',          title: '2 AM Debug Loop',          vibe: 'Focus · Coding' },
+      { file: 'dust-on-the-morning-keys.mp3', title: 'Dust on the Morning Keys', vibe: 'Chillhop · Warm Keys' },
+      { file: 'candlelit-at-70-bpm.mp3',      title: 'Candlelit at 70 BPM',      vibe: 'Jazz Lounge · Brushes' },
+      { file: 'after-school-rain.mp3',        title: 'After School Rain',        vibe: 'Rain · Cozy' },
+      { file: 'bamboo-shadow-waltz.mp3',      title: 'Bamboo Shadow Waltz',      vibe: 'Zen · Calm' },
+      { file: '3-am-echoes.mp3',              title: '3 AM Echoes',              vibe: 'Late Night · Ambient' },
+      { file: 'barefoot-in-the-kitchen.mp3',  title: 'Barefoot in the Kitchen',  vibe: 'Soul · Slow Jam' },
+      { file: 'cafe-da-tarde.mp3',            title: 'Cafe Da Tarde',            vibe: 'Bossa · Hybrid' },
+      { file: 'almost-floating.mp3',          title: 'Almost Floating',          vibe: 'Ambient Drift' },
+      { file: 'dust-and-hardcovers.mp3',      title: 'Dust and Hardcovers',      vibe: 'Bookstore Jazz' },
     ];
-    const BELL = [72, 74, 76, 79, 81];
 
-    let ctx = null, masterGain = null, dryBus = null, reverbSend = null, delaySend = null;
-    let playing = false, chordTimer = null, beatTimer = null, progIdx = 0, chordIdx = 0, beatStep = 0;
+    let trackIdx = 0;
+    let masterVol = 0.75;
+    try {
+      const savedIdx = parseInt(localStorage.getItem(TRACK_KEY) || '0', 10);
+      if (!Number.isNaN(savedIdx) && savedIdx >= 0 && savedIdx < TRACKS.length) trackIdx = savedIdx;
+      const savedVol = parseFloat(localStorage.getItem(VOL_KEY));
+      if (!Number.isNaN(savedVol) && savedVol >= 0 && savedVol <= 1) masterVol = savedVol;
+    } catch (_) {}
 
-    const midiToHz = m => 440 * Math.pow(2, (m - 69) / 12);
+    const XFADE_SEC = 3.0;
+    const decks = [new Audio(), new Audio()];
+    decks.forEach(a => { a.preload = 'none'; a.volume = 0; });
+    const blobUrls = new Map();
+    const cachedSet = new Set();
 
-    function ensureAudio() {
-      if (ctx) {
-        if (ctx.state === 'suspended') ctx.resume();
-        return;
-      }
-      const AC = window.AudioContext || window.webkitAudioContext;
-      ctx = new AC();
-      const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -14;
-      comp.ratio.value = 3;
-      const warmth = ctx.createBiquadFilter();
-      warmth.type = 'lowpass';
-      warmth.frequency.value = 3200;
-      masterGain = ctx.createGain();
-      masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
-      comp.connect(warmth);
-      warmth.connect(masterGain);
-      masterGain.connect(ctx.destination);
-      dryBus = comp;
+    let activeDeck = 0;
+    let playing = false;
+    let loading = false;
+    let fadeRaf = null;
+    let crossfading = false;
+    let playReqId = 0;
+    let volSyncTimer = null;
+    let prefetchStarted = false;
 
-      const irLen = Math.floor(ctx.sampleRate * 2.4);
-      const ir = ctx.createBuffer(2, irLen, ctx.sampleRate);
-      for (let ch = 0; ch < 2; ch++) {
-        const d = ir.getChannelData(ch);
-        let lp = 0;
-        for (let i = 0; i < irLen; i++) {
-          const decay = Math.pow(1 - i / irLen, 2.8);
-          lp = lp * 0.72 + (Math.random() * 2 - 1) * 0.28;
-          d[i] = lp * decay;
-        }
-      }
-      const convolver = ctx.createConvolver();
-      convolver.buffer = ir;
-      const revLP = ctx.createBiquadFilter();
-      revLP.type = 'lowpass';
-      revLP.frequency.value = 2200;
-      reverbSend = ctx.createGain();
-      reverbSend.gain.value = 0.42;
-      reverbSend.connect(convolver);
-      convolver.connect(revLP);
-      revLP.connect(comp);
-
-      const delay = ctx.createDelay(1.0);
-      delay.delayTime.value = 0.38;
-      const fb = ctx.createGain();
-      fb.gain.value = 0.25;
-      const delLP = ctx.createBiquadFilter();
-      delLP.type = 'lowpass';
-      delLP.frequency.value = 1600;
-      delaySend = ctx.createGain();
-      delaySend.gain.value = 0.22;
-      delaySend.connect(delay);
-      delay.connect(delLP);
-      delLP.connect(fb);
-      fb.connect(delay);
-      delLP.connect(comp);
-    }
-
-    function playRhodes(midi, t, dur, level = 0.13) {
-      const freq = midiToHz(midi);
-      const detune = (Math.random() - 0.5) * 8;
-      const osc1 = ctx.createOscillator();
-      osc1.type = 'sine';
-      osc1.frequency.setValueAtTime(freq, t);
-      osc1.detune.setValueAtTime(detune, t);
-      const osc2 = ctx.createOscillator();
-      osc2.type = 'triangle';
-      osc2.frequency.setValueAtTime(freq * 2, t);
-      osc2.detune.setValueAtTime(detune * 1.2, t);
-
-      const tine = ctx.createGain();
-      tine.gain.setValueAtTime(0.0001, t);
-      tine.gain.linearRampToValueAtTime(0.22, t + 0.012);
-      tine.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
-
-      const env = ctx.createGain();
-      const peak = level * CHORD_VOL;
-      env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(peak, t + 0.04);
-      env.gain.exponentialRampToValueAtTime(peak * 0.45, t + dur * 0.65);
-      env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(1400, t);
-
-      osc1.connect(env);
-      osc2.connect(tine);
-      tine.connect(env);
-      env.connect(lp);
-      lp.connect(dryBus);
-      lp.connect(reverbSend);
-      lp.connect(delaySend);
-
-      osc1.start(t);
-      osc2.start(t);
-      osc1.stop(t + dur + 0.08);
-      osc2.stop(t + dur + 0.08);
-    }
-
-    function playSubBass(midi, t, dur) {
-      const osc = ctx.createOscillator();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(midiToHz(midi), t);
-      const env = ctx.createGain();
-      const peak = 0.16 * CHORD_VOL;
-      env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(peak, t + 0.08);
-      env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      osc.connect(env);
-      env.connect(dryBus);
-      osc.start(t);
-      osc.stop(t + dur + 0.06);
-    }
-
-    function scheduleChord() {
-      if (!playing) return;
-      const prog = PROGS[progIdx];
-      const chord = prog[chordIdx];
-      const now = ctx.currentTime + 0.04;
-      const dur = 6.2;
-      playSubBass(chord.bass, now, dur);
-      chord.notes.forEach((n, idx) => {
-        const strum = idx * (0.028 + Math.random() * 0.015);
-        playRhodes(n, now + strum, dur - strum, 0.13);
-      });
-      if (Math.random() < 0.72) {
-        const bell = BELL[Math.floor(Math.random() * BELL.length)];
-        playRhodes(bell, now + 1.7 + Math.random() * 2.4, 2.2, 0.055);
-      }
-      chordIdx++;
-      if (chordIdx >= prog.length) {
-        chordIdx = 0;
-        progIdx = (progIdx + 1) % PROGS.length;
-      }
-      chordTimer = setTimeout(scheduleChord, 6850);
-    }
-
-    function playKick(t) {
-      const osc = ctx.createOscillator();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(112, t);
-      osc.frequency.exponentialRampToValueAtTime(42, t + 0.09);
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = 160;
-      const env = ctx.createGain();
-      env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(0.36 * BEAT_VOL, t + 0.008);
-      env.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
-      osc.connect(lp);
-      lp.connect(env);
-      env.connect(dryBus);
-      osc.start(t);
-      osc.stop(t + 0.26);
-    }
-
-    function playBrushSnare(t, soft) {
-      const len = Math.floor(ctx.sampleRate * 0.085);
-      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      const d = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.value = soft ? 2600 : 1200;
-      bp.Q.value = soft ? 1.6 : 0.9;
-      const env = ctx.createGain();
-      env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime((soft ? 0.035 : 0.11) * BEAT_VOL, t + 0.005);
-      env.gain.exponentialRampToValueAtTime(0.0001, t + (soft ? 0.045 : 0.08));
-      src.connect(bp);
-      bp.connect(env);
-      env.connect(dryBus);
-      if (!soft) env.connect(reverbSend);
-      src.start(t);
-    }
-
-    function scheduleBeat() {
-      if (!playing) return;
-      const s = beatStep % 8;
-      const t = ctx.currentTime + 0.03 + (s % 2 === 1 ? 0.032 : 0);
-      if (s === 0 || s === 5) playKick(t);
-      if (s === 2 || s === 6) playBrushSnare(t, false);
-      if (s % 2 === 1) playBrushSnare(t, true);
-      beatStep++;
-      beatTimer = setTimeout(scheduleBeat, 428);
-    }
-
+    const wrap = $('lofiWrap');
     const btn = $('lofiBtn');
-    btn.onclick = () => {
-      playing = !playing;
+    const menuBtn = $('lofiMenuBtn');
+    const pop = $('lofiPopover');
+    const listEl = $('lofiTrackList');
+    const stateLbl = $('lofiStateLbl');
+    const volSlider = $('lofiVolSlider');
+    const volPct = $('lofiVolPct');
+
+    if (listEl) {
+      listEl.innerHTML = TRACKS.map((tr, i) =>
+        '<button type="button" class="lofi-mode-btn" data-track-idx="' + i + '" role="menuitemradio">' +
+          '<span class="lofi-track-meta"><span>' + escapeHtml(tr.title) + '</span>' +
+          '<span class="lofi-track-sub">' + escapeHtml(tr.vibe) + '</span></span>' +
+          '<span class="lofi-mode-dot"></span>' +
+        '</button>'
+      ).join('');
+    }
+    const trackBtns = listEl ? Array.from(listEl.querySelectorAll('.lofi-mode-btn')) : [];
+
+    function trackUrl(idx) {
+      return AUDIO_BASE + TRACKS[idx].file;
+    }
+
+    function persistPrefs(pushNow = false) {
+      try {
+        localStorage.setItem(TRACK_KEY, String(trackIdx));
+        localStorage.setItem(VOL_KEY, String(masterVol));
+      } catch (_) {}
+      if (state && state.settings) {
+        state.settings.audioTrack = trackIdx;
+        state.settings.audioVolume = masterVol;
+        if (typeof scheduleSave === 'function') scheduleSave();
+        if (pushNow && typeof flushCloudPushNow === 'function') flushCloudPushNow();
+      }
+    }
+
+    function stopFade() {
+      if (fadeRaf) { cancelAnimationFrame(fadeRaf); fadeRaf = null; }
+      crossfading = false;
+    }
+
+    function fadeOutDecks(ms = 260) {
+      stopFade();
+      const startVols = decks.map(d => d.volume);
+      const t0 = performance.now();
+      const step = (now) => {
+        const k = Math.min(1, (now - t0) / ms);
+        decks.forEach((d, i) => { d.volume = Math.max(0, startVols[i] * (1 - k)); });
+        if (k < 1) fadeRaf = requestAnimationFrame(step);
+        else {
+          decks.forEach(d => { d.pause(); d.volume = 0; });
+          fadeRaf = null;
+        }
+      };
+      fadeRaf = requestAnimationFrame(step);
+    }
+
+    async function resolvePlayableSrc(idx) {
+      if (blobUrls.has(idx)) return blobUrls.get(idx);
+      const url = trackUrl(idx);
+      if ('caches' in window) {
+        try {
+          const cache = await caches.open(CACHE_NAME);
+          const hit = await cache.match(url);
+          if (hit) {
+            cachedSet.add(idx);
+            const blob = await hit.blob();
+            const objUrl = URL.createObjectURL(blob);
+            blobUrls.set(idx, objUrl);
+            return objUrl;
+          }
+        } catch (_) {}
+      }
+      return url;
+    }
+
+    function crossfadeTo(inDeck, outDeck, durMs, myReqId) {
+      const outStart = outDeck.paused ? 0 : outDeck.volume;
+      const t0 = performance.now();
+      const step = (now) => {
+        if (myReqId !== playReqId) return;
+        const k = Math.min(1, (now - t0) / durMs);
+        inDeck.volume = Math.max(0, Math.min(1, masterVol * k));
+        if (!outDeck.paused && outDeck !== inDeck) {
+          outDeck.volume = Math.max(0, outStart * (1 - k));
+        }
+        if (k < 1) {
+          fadeRaf = requestAnimationFrame(step);
+        } else {
+          if (!outDeck.paused && outDeck !== inDeck) {
+            outDeck.pause();
+            outDeck.currentTime = 0;
+          }
+          outDeck.volume = 0;
+          inDeck.volume = masterVol;
+          fadeRaf = null;
+        }
+      };
+      fadeRaf = requestAnimationFrame(step);
+    }
+
+    async function playTrack(idx, autoAdvance = false, syncCloud = true) {
+      const tr = TRACKS[idx];
+      if (!tr) return;
+
+      const myReqId = ++playReqId;
+      stopFade();
+      playing = true;
+      loading = true;
+      trackIdx = idx;
+      if (syncCloud) persistPrefs(!autoAdvance);
+      syncLofiUI();
+
+      // Always keep the currently playing deck as outDeck and pick the other deck as inDeck
+      const outDeck = decks[activeDeck];
+      const nextDeckIdx = 1 - activeDeck;
+      const inDeck = decks[nextDeckIdx];
+      activeDeck = nextDeckIdx;
+
+      const src = await resolvePlayableSrc(idx);
+      if (myReqId !== playReqId || !playing) return;
+
+      // Hard-reset the target deck before assigning src so stale events never stall playback
+      inDeck.pause();
+      inDeck.volume = 0;
+      if (inDeck.src !== src) inDeck.src = src;
+      inDeck.currentTime = 0;
+
+      const playPromise = inDeck.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise.then(() => {
+          if (myReqId !== playReqId || !playing) {
+            inDeck.pause();
+            inDeck.volume = 0;
+            return;
+          }
+          loading = false;
+          syncLofiUI();
+          crossfadeTo(inDeck, outDeck, autoAdvance ? XFADE_SEC * 1000 : 420, myReqId);
+        }).catch(() => {
+          if (myReqId !== playReqId) return;
+          loading = false;
+          playing = false;
+          outDeck.pause();
+          outDeck.volume = 0;
+          syncLofiUI();
+        });
+      } else {
+        loading = false;
+        syncLofiUI();
+        crossfadeTo(inDeck, outDeck, autoAdvance ? XFADE_SEC * 1000 : 420, myReqId);
+      }
+    }
+
+    decks.forEach((deck, di) => {
+      deck.addEventListener('timeupdate', () => {
+        if (!playing || loading || di !== activeDeck || crossfading) return;
+        if (deck.duration && isFinite(deck.duration) && deck.duration - deck.currentTime <= XFADE_SEC + 0.2) {
+          crossfading = true;
+          playTrack((trackIdx + 1) % TRACKS.length, true, true);
+        }
+      });
+      deck.addEventListener('ended', () => {
+        if (!playing || di !== activeDeck) return;
+        crossfading = false;
+        playTrack((trackIdx + 1) % TRACKS.length, true, true);
+      });
+    });
+
+    function syncLofiUI() {
+      if (wrap) wrap.classList.toggle('active', playing);
       btn.classList.toggle('active', playing);
       btn.setAttribute('aria-pressed', String(playing));
-      clearTimeout(chordTimer);
-      clearTimeout(beatTimer);
-      if (playing) {
-        ensureAudio();
-        masterGain.gain.cancelScheduledValues(ctx.currentTime);
-        masterGain.gain.setValueAtTime(Math.max(masterGain.gain.value, 0.0001), ctx.currentTime);
-        masterGain.gain.linearRampToValueAtTime(MASTER_VOL, ctx.currentTime + 0.2);
-        beatStep = 0;
-        scheduleChord();
-        scheduleBeat();
-      } else if (ctx && masterGain) {
-        masterGain.gain.cancelScheduledValues(ctx.currentTime);
-        masterGain.gain.linearRampToValueAtTime(0.0001, ctx.currentTime + 0.25);
+      if (stateLbl) {
+        stateLbl.textContent = playing ? (loading ? 'Loading...' : 'Playing') : 'Off';
       }
+      trackBtns.forEach((b, i) => {
+        b.classList.toggle('active', i === trackIdx);
+        b.setAttribute('aria-checked', String(i === trackIdx));
+      });
+      if (volSlider) volSlider.value = String(Math.round(masterVol * 100));
+      if (volPct) volPct.textContent = Math.round(masterVol * 100) + '%';
+    }
+
+    function setPlaying(next) {
+      if (next) {
+        playTrack(trackIdx, false, true);
+      } else {
+        playReqId++;
+        playing = false;
+        loading = false;
+        fadeOutDecks(260);
+        syncLofiUI();
+      }
+    }
+
+    function togglePopover(force) {
+      if (!pop || !menuBtn) return;
+      const open = typeof force === 'boolean' ? force : pop.classList.contains('hidden');
+      pop.classList.toggle('hidden', !open);
+      menuBtn.classList.toggle('open', open);
+      menuBtn.setAttribute('aria-expanded', String(open));
+    }
+
+    // Background sequential pre-caching into Cache Storage (synced pick FIRST, then the rest)
+    async function runBackgroundPrefetch() {
+      if (prefetchStarted || !('caches' in window)) return;
+      prefetchStarted = true;
+      try {
+        const cache = await caches.open(CACHE_NAME);
+        const order = [trackIdx, ...TRACKS.map((_, i) => i).filter(i => i !== trackIdx)];
+        for (const i of order) {
+          const url = trackUrl(i);
+          const already = await cache.match(url);
+          if (already) {
+            cachedSet.add(i);
+            continue;
+          }
+          const res = await fetch(url, { mode: 'cors' });
+          if (res && res.ok) {
+            await cache.put(url, res.clone());
+            cachedSet.add(i);
+          }
+          // Brief breath between tracks so we never compete with compilers or user browsing
+          await new Promise(r => setTimeout(r, 350));
+        }
+      } catch (_) {}
+    }
+
+    function schedulePrefetch() {
+      if ('requestIdleCallback' in window) {
+        requestIdleCallback(() => runBackgroundPrefetch(), { timeout: 2500 });
+      } else {
+        setTimeout(runBackgroundPrefetch, 1200);
+      }
+    }
+
+    // Called automatically whenever cloud sync loads state.settings
+    window.disceSyncAudioSettings = () => {
+      if (!state || !state.settings) return;
+      let changed = false;
+      if (typeof state.settings.audioTrack === 'number' && Number.isFinite(state.settings.audioTrack)) {
+        const nextIdx = Math.max(0, Math.min(TRACKS.length - 1, Math.round(state.settings.audioTrack)));
+        if (nextIdx !== trackIdx) {
+          trackIdx = nextIdx;
+          try { localStorage.setItem(TRACK_KEY, String(trackIdx)); } catch (_) {}
+          changed = true;
+        }
+      }
+      if (typeof state.settings.audioVolume === 'number' && Number.isFinite(state.settings.audioVolume)) {
+        const nextVol = Math.max(0, Math.min(1, state.settings.audioVolume));
+        if (Math.abs(nextVol - masterVol) > 0.001) {
+          masterVol = nextVol;
+          try { localStorage.setItem(VOL_KEY, String(masterVol)); } catch (_) {}
+          if (playing && !fadeRaf) {
+            const d = decks[activeDeck];
+            if (d && !d.paused) d.volume = masterVol;
+          }
+          changed = true;
+        }
+      }
+      if (changed) syncLofiUI();
     };
+
+    btn.onclick = () => setPlaying(!playing);
+    btn.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      togglePopover();
+    });
+    if (menuBtn) {
+      menuBtn.onclick = (e) => {
+        e.stopPropagation();
+        togglePopover();
+      };
+    }
+    trackBtns.forEach((b, i) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        playTrack(i, false, true);
+      };
+    });
+    if (volSlider) {
+      volSlider.oninput = () => {
+        stopFade();
+        masterVol = Math.max(0, Math.min(1, parseFloat(volSlider.value) / 100));
+        if (volPct) volPct.textContent = Math.round(masterVol * 100) + '%';
+        if (playing) {
+          const d = decks[activeDeck];
+          if (d && !d.paused) d.volume = masterVol;
+          const other = decks[1 - activeDeck];
+          if (other && !other.paused) { other.pause(); other.volume = 0; }
+        }
+        try { localStorage.setItem(VOL_KEY, String(masterVol)); } catch (_) {}
+        if (state && state.settings) {
+          state.settings.audioVolume = masterVol;
+          clearTimeout(volSyncTimer);
+          volSyncTimer = setTimeout(() => {
+            if (typeof scheduleSave === 'function') scheduleSave();
+          }, 400);
+        }
+      };
+    }
+    document.addEventListener('click', (e) => {
+      if (!pop || pop.classList.contains('hidden')) return;
+      if (!e.target.closest('#lofiWrap')) togglePopover(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && pop && !pop.classList.contains('hidden')) togglePopover(false);
+    });
+
+    window.disceSyncAudioSettings();
+    syncLofiUI();
+    // Kick off background audio prefetch shortly after startup (synced pick first)
+    setTimeout(schedulePrefetch, 1500);
   })();
 
   (() => {
