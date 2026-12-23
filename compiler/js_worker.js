@@ -161,6 +161,7 @@ function compileJs(codeStr) {
       'console',
       'readAll',
       'readLine',
+      'require',
       'self',
       'globalThis',
       'postMessage',
@@ -238,11 +239,23 @@ function execJs(fn, stdinStr, interactive = false, eof = false) {
     return line.endsWith('\r') ? line.slice(0, -1) : line;
   };
 
+  const sandboxRequire = (mod) => {
+    if (mod === 'fs' || mod === 'node:fs') {
+      return {
+        readFileSync(target) {
+          if (target === 0 || target === '/dev/stdin') return readAll();
+          throw new Error(`Unsupported fs.readFileSync target "${target}". Use 0 or '/dev/stdin' (or readAll()).`);
+        },
+      };
+    }
+    throw new Error(`Module "${mod}" is not available in the browser JS sandbox. Only fs.readFileSync(0) is supported.`);
+  };
+
   const t0 = performance.now();
   let exitCode = 0;
   let needsInput = false;
   try {
-    fn(sandboxConsole, readAll, readLine, undefined, undefined, undefined, undefined, undefined, undefined, undefined);
+    fn(sandboxConsole, readAll, readLine, sandboxRequire, undefined, undefined, undefined, undefined, undefined, undefined, undefined);
   } catch (err) {
     if (err instanceof NeedsInputError) {
       needsInput = true;
