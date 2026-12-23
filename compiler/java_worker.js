@@ -361,8 +361,13 @@ function findTopLevelClasses(stripped) {
 const JAVA_LINE_IN_HELPER = [
   '',
   'class _DisceLineIn extends java.io.InputStream {',
+  '    private static _DisceLineIn INST;',
+  '    static java.io.InputStream get() {',
+  '        if (INST == null) INST = new _DisceLineIn(System.in);',
+  '        return INST;',
+  '    }',
   '    private final java.io.InputStream in;',
-  '    _DisceLineIn(java.io.InputStream in) { this.in = in; }',
+  '    private _DisceLineIn(java.io.InputStream in) { this.in = in; }',
   '    public int read() throws java.io.IOException { return in.read(); }',
   '    public int read(byte[] b, int off, int len) throws java.io.IOException {',
   '        if (len == 0) return 0;',
@@ -386,11 +391,19 @@ function wrapJavaLiveStdin(source) {
   const code = String(source || '');
   if (code.includes('_DisceLineIn')) return code;
   const stripped = stripCommentsAndStrings(code);
-  const re = /\bstatic\s+void\s+main\s*\(\s*String(?:\s*\[\s*\]|\s*\.\.\.)\s*[A-Za-z_$][A-Za-z0-9_$]*\s*(?:\[\s*\])?\s*\)[^{]*\{|\bstatic\s+void\s+main\s*\(\s*String\s+[A-Za-z_$][A-Za-z0-9_$]*\s*\[\s*\]\s*\)[^{]*\{/;
-  const m = re.exec(stripped);
-  if (!m) return code;
-  const insertAt = m.index + m[0].length;
-  return code.slice(0, insertAt) + ' System.setIn(new _DisceLineIn(System.in));' + code.slice(insertAt) + JAVA_LINE_IN_HELPER;
+  const re = /\bSystem\s*\.\s*in\b/g;
+  let out = '';
+  let lastIdx = 0;
+  let replaced = false;
+  let m;
+  while ((m = re.exec(stripped)) !== null) {
+    out += code.slice(lastIdx, m.index) + '_DisceLineIn.get()';
+    lastIdx = m.index + m[0].length;
+    replaced = true;
+  }
+  if (!replaced) return code;
+  out += code.slice(lastIdx);
+  return out + JAVA_LINE_IN_HELPER;
 }
 
 function prepareFreestyleSource(rawCode) {
