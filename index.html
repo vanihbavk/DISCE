@@ -1279,6 +1279,33 @@
     accent-color: var(--ide-green);
     cursor: pointer;
   }
+  .lofi-playback-row {
+    display: flex;
+    gap: 5px;
+  }
+  .lofi-playmode-btn {
+    flex: 1;
+    padding: 4px 6px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--fg-muted);
+    font-family: 'Skinny Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  }
+  .lofi-playmode-btn:hover {
+    color: var(--fg);
+    background: var(--ide-sel, rgba(128,128,128,0.10));
+  }
+  .lofi-playmode-btn.active {
+    color: var(--ide-green);
+    border-color: var(--ide-green-muted);
+    background: var(--ide-sel, rgba(128,128,128,0.14));
+  }
   .icon-btn svg {
     width: 16px;
     height: 16px;
@@ -1570,7 +1597,7 @@
     border: 1px solid var(--border);
     border-radius: 4px;
     padding: 6px 9px;
-    font-family: var(--font-sans);
+    font-family: 'Skinny Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 12px;
     outline: none;
     transition: border-color 0.12s;
@@ -2636,7 +2663,7 @@
     color: var(--fg);
     border: 1px solid var(--border);
     padding: 7px 12px;
-    font-family: var(--font-mono);
+    font-family: 'Skinny Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 12.5px;
     border-radius: 3px;
     outline: none;
@@ -3894,6 +3921,10 @@
             <div class="lofi-vol-lbl"><span>Volume</span><span id="lofiVolPct">75%</span></div>
             <input type="range" class="lofi-vol-slider" id="lofiVolSlider" min="0" max="100" value="75" aria-label="Focus audio volume">
           </div>
+          <div class="lofi-playback-row" role="radiogroup" aria-label="End of track behavior">
+            <button type="button" class="lofi-playmode-btn" id="lofiAutoBtn" role="radio" aria-checked="true">Autoplay</button>
+            <button type="button" class="lofi-playmode-btn" id="lofiLoopBtn" role="radio" aria-checked="false">Loop</button>
+          </div>
           <div class="lofi-credit">
             Audio: <a href="https://github.com/btahir/open-lofi" target="_blank" rel="noopener">OpenLo-Fi</a> by btahir &middot; <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0 1.0</a> public domain
           </div>
@@ -4021,7 +4052,7 @@
 
   <div class="bs-global-bar hidden" id="bsGlobalBar">
     <div class="bs-search-box">
-      <input type="text" class="bs-search-input" id="bsGlobalSearch" placeholder="Search..." autocomplete="off" aria-label="Search Level -1">
+      <input type="text" class="bs-search-input" id="bsGlobalSearch" placeholder="Search" autocomplete="off" aria-label="Search Level -1">
       <div class="bs-search-drop hidden" id="bsSearchDrop"></div>
     </div>
     <button type="button" class="bs-opt-toggle" id="bsHideOptGlobal" role="switch" aria-checked="false" title="Hide optional deep-dive chapters across Level -1">
@@ -4103,7 +4134,7 @@
     </div>
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-filter" id="sidebarFilter">
-        <input type="text" class="filter-input" id="sidebarSearch" placeholder="Filter by ID, title, topic..." autocomplete="off" spellcheck="false" aria-label="Filter questions">
+        <input type="text" class="filter-input" id="sidebarSearch" placeholder="Search" autocomplete="off" spellcheck="false" aria-label="Search questions">
         <div class="filter-row">
           <div style="display:flex;gap:3px;" id="diffFilterGroup">
             <button type="button" class="filter-pill active" data-diff="all">All</button>
@@ -4668,6 +4699,9 @@
     }
     if (typeof raw.audioVolume === 'number' && Number.isFinite(raw.audioVolume)) {
       state.settings.audioVolume = Math.max(0, Math.min(1, raw.audioVolume));
+    }
+    if (typeof raw.audioLoop === 'boolean') {
+      state.settings.audioLoop = raw.audioLoop;
     }
   }
   function sanitizeObjectMap(obj) {
@@ -8529,6 +8563,7 @@
   (() => {
     const TRACK_KEY = 'disce_lofi_track';
     const VOL_KEY = 'disce_lofi_vol';
+    const LOOP_KEY = 'disce_lofi_loop';
     const CACHE_NAME = 'disce-audio-v1';
     const IS_LOCAL = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
     const AUDIO_BASE = IS_LOCAL
@@ -8550,11 +8585,13 @@
 
     let trackIdx = 0;
     let masterVol = 0.75;
+    let loopCurrent = false;
     try {
       const savedIdx = parseInt(localStorage.getItem(TRACK_KEY) || '0', 10);
       if (!Number.isNaN(savedIdx) && savedIdx >= 0 && savedIdx < TRACKS.length) trackIdx = savedIdx;
       const savedVol = parseFloat(localStorage.getItem(VOL_KEY));
       if (!Number.isNaN(savedVol) && savedVol >= 0 && savedVol <= 1) masterVol = savedVol;
+      loopCurrent = localStorage.getItem(LOOP_KEY) === '1';
     } catch (_) {}
 
     const XFADE_SEC = 3.0;
@@ -8580,6 +8617,8 @@
     const stateLbl = $('lofiStateLbl');
     const volSlider = $('lofiVolSlider');
     const volPct = $('lofiVolPct');
+    const autoBtn = $('lofiAutoBtn');
+    const loopBtn = $('lofiLoopBtn');
 
     if (listEl) {
       listEl.innerHTML = TRACKS.map((tr, i) =>
@@ -8600,10 +8639,12 @@
       try {
         localStorage.setItem(TRACK_KEY, String(trackIdx));
         localStorage.setItem(VOL_KEY, String(masterVol));
+        localStorage.setItem(LOOP_KEY, loopCurrent ? '1' : '0');
       } catch (_) {}
       if (state && state.settings) {
         state.settings.audioTrack = trackIdx;
         state.settings.audioVolume = masterVol;
+        state.settings.audioLoop = loopCurrent;
         if (typeof scheduleSave === 'function') scheduleSave();
         if (pushNow && typeof flushCloudPushNow === 'function') flushCloudPushNow();
       }
@@ -8732,13 +8773,15 @@
         if (!playing || loading || di !== activeDeck || crossfading) return;
         if (deck.duration && isFinite(deck.duration) && deck.duration - deck.currentTime <= XFADE_SEC + 0.2) {
           crossfading = true;
-          playTrack((trackIdx + 1) % TRACKS.length, true, true);
+          const nextIdx = loopCurrent ? trackIdx : (trackIdx + 1) % TRACKS.length;
+          playTrack(nextIdx, true, !loopCurrent);
         }
       });
       deck.addEventListener('ended', () => {
         if (!playing || di !== activeDeck) return;
         crossfading = false;
-        playTrack((trackIdx + 1) % TRACKS.length, true, true);
+        const nextIdx = loopCurrent ? trackIdx : (trackIdx + 1) % TRACKS.length;
+        playTrack(nextIdx, true, !loopCurrent);
       });
     });
 
@@ -8755,6 +8798,14 @@
       });
       if (volSlider) volSlider.value = String(Math.round(masterVol * 100));
       if (volPct) volPct.textContent = Math.round(masterVol * 100) + '%';
+      if (autoBtn) {
+        autoBtn.classList.toggle('active', !loopCurrent);
+        autoBtn.setAttribute('aria-checked', String(!loopCurrent));
+      }
+      if (loopBtn) {
+        loopBtn.classList.toggle('active', loopCurrent);
+        loopBtn.setAttribute('aria-checked', String(loopCurrent));
+      }
     }
 
     function setPlaying(next) {
@@ -8834,6 +8885,11 @@
           changed = true;
         }
       }
+      if (typeof state.settings.audioLoop === 'boolean' && state.settings.audioLoop !== loopCurrent) {
+        loopCurrent = state.settings.audioLoop;
+        try { localStorage.setItem(LOOP_KEY, loopCurrent ? '1' : '0'); } catch (_) {}
+        changed = true;
+      }
       if (changed) syncLofiUI();
     };
 
@@ -8854,6 +8910,22 @@
         playTrack(i, false, true);
       };
     });
+    if (autoBtn) {
+      autoBtn.onclick = (e) => {
+        e.stopPropagation();
+        loopCurrent = false;
+        persistPrefs(true);
+        syncLofiUI();
+      };
+    }
+    if (loopBtn) {
+      loopBtn.onclick = (e) => {
+        e.stopPropagation();
+        loopCurrent = true;
+        persistPrefs(true);
+        syncLofiUI();
+      };
+    }
     if (volSlider) {
       volSlider.oninput = () => {
         stopFade();
