@@ -387,24 +387,110 @@ const JAVA_LINE_IN_HELPER = [
   '        return i;',
   '    }',
   '}',
+  'class _DisceScanner {',
+  '    private final java.io.InputStream in;',
+  '    private String line = null;',
+  '    private int pos = 0;',
+  '    private boolean eof = false;',
+  '    _DisceScanner(java.io.InputStream in) { this.in = in; }',
+  '    private String readRawLine() {',
+  '        if (eof) return null;',
+  '        System.out.flush();',
+  '        System.err.flush();',
+  '        StringBuilder sb = new StringBuilder();',
+  '        try {',
+  '            int c;',
+  '            while ((c = in.read()) != -1) {',
+  '                if (c == 10) return sb.toString();',
+  '                if (c != 13) sb.append((char) c);',
+  '            }',
+  '        } catch (java.io.IOException e) { eof = true; }',
+  '        eof = true;',
+  '        return sb.length() > 0 ? sb.toString() : null;',
+  '    }',
+  '    private boolean ensureToken() {',
+  '        while (true) {',
+  '            if (line == null || pos >= line.length()) {',
+  '                line = readRawLine();',
+  '                pos = 0;',
+  '                if (line == null) return false;',
+  '            }',
+  '            while (pos < line.length() && Character.isWhitespace(line.charAt(pos))) pos++;',
+  '            if (pos < line.length()) return true;',
+  '            line = null;',
+  '        }',
+  '    }',
+  '    public boolean hasNext() { return ensureToken(); }',
+  '    public boolean hasNextLine() { return !eof; }',
+  '    public String next() {',
+  '        if (!ensureToken()) throw new java.util.NoSuchElementException();',
+  '        int start = pos;',
+  '        while (pos < line.length() && !Character.isWhitespace(line.charAt(pos))) pos++;',
+  '        return line.substring(start, pos);',
+  '    }',
+  '    public String nextLine() {',
+  '        if (line != null && pos < line.length()) {',
+  '            String rest = line.substring(pos);',
+  '            line = null;',
+  '            pos = 0;',
+  '            return rest;',
+  '        }',
+  '        line = null;',
+  '        pos = 0;',
+  '        String s = readRawLine();',
+  '        if (s == null) throw new java.util.NoSuchElementException();',
+  '        return s;',
+  '    }',
+  '    public int nextInt() { return Integer.parseInt(next()); }',
+  '    public long nextLong() { return Long.parseLong(next()); }',
+  '    public double nextDouble() { return Double.parseDouble(next()); }',
+  '    public float nextFloat() { return Float.parseFloat(next()); }',
+  '    public boolean nextBoolean() { return Boolean.parseBoolean(next()); }',
+  '    public boolean hasNextInt() {',
+  '        if (!ensureToken()) return false;',
+  '        int start = pos, end = pos;',
+  '        while (end < line.length() && !Character.isWhitespace(line.charAt(end))) end++;',
+  '        try { Integer.parseInt(line.substring(start, end)); return true; } catch (Exception e) { return false; }',
+  '    }',
+  '    public boolean hasNextLong() {',
+  '        if (!ensureToken()) return false;',
+  '        int start = pos, end = pos;',
+  '        while (end < line.length() && !Character.isWhitespace(line.charAt(end))) end++;',
+  '        try { Long.parseLong(line.substring(start, end)); return true; } catch (Exception e) { return false; }',
+  '    }',
+  '    public void close() {}',
+  '}',
 ].join('\n');
 
 function wrapJavaLiveStdin(source) {
   const code = String(source || '');
   if (code.includes('_DisceLineIn')) return code;
-  const stripped = stripCommentsAndStrings(code);
-  const re = /\bSystem\s*\.\s*in\b/g;
+  let stripped = stripCommentsAndStrings(code);
+  // First rewrite `Scanner <name> = new Scanner(System.in)` -> `_DisceScanner <name> = new _DisceScanner(_DisceLineIn.get())`
   let out = '';
   let lastIdx = 0;
-  let replaced = false;
+  let changed = false;
+  const scRe = /\b(?:java\.util\.)?Scanner\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*new\s+(?:java\.util\.)?Scanner\s*\(\s*System\s*\.\s*in\s*\)/g;
   let m;
-  while ((m = re.exec(stripped)) !== null) {
-    out += code.slice(lastIdx, m.index) + '_DisceLineIn.get()';
+  while ((m = scRe.exec(stripped)) !== null) {
+    out += code.slice(lastIdx, m.index) + `_DisceScanner ${m[1]} = new _DisceScanner(_DisceLineIn.get())`;
     lastIdx = m.index + m[0].length;
-    replaced = true;
+    changed = true;
   }
-  if (!replaced) return code;
-  out += code.slice(lastIdx);
+  let cur = out + code.slice(lastIdx);
+
+  // Then rewrite any remaining `System.in` references to `_DisceLineIn.get()`
+  stripped = stripCommentsAndStrings(cur);
+  out = '';
+  lastIdx = 0;
+  const inRe = /\bSystem\s*\.\s*in\b/g;
+  while ((m = inRe.exec(stripped)) !== null) {
+    out += cur.slice(lastIdx, m.index) + '_DisceLineIn.get()';
+    lastIdx = m.index + m[0].length;
+    changed = true;
+  }
+  if (!changed) return code;
+  out += cur.slice(lastIdx);
   return out + JAVA_LINE_IN_HELPER;
 }
 
