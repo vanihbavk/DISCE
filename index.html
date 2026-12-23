@@ -8122,11 +8122,13 @@
       }
       setTermStatus('Running...', 'wait');
       if (typeof window.axiomLiveSupported === 'function' && window.axiomLiveSupported() && typeof window.axiomExecFreestyleLive === 'function') {
-        let streamedAny = false;
+        let streamedOut = '';
+        let streamedErr = '';
         const live = window.axiomExecFreestyleLive(lang, {
           onStream: (stream, text) => {
             if (!termSession.active || myRunId !== termSession.runId || !text) return;
-            streamedAny = true;
+            if (stream === 'stderr') streamedErr += text;
+            else streamedOut += text;
             appendTermSpan(text, stream === 'stderr' ? 'term-err' : '');
           },
           onNeedInput: () => {
@@ -8148,10 +8150,21 @@
         $('termInputRow').classList.add('hidden');
         $('termEofBtn').classList.add('hidden');
         if (res.aborted) return;
-        if (!res.streamed && !streamedAny) {
-          if (res.stdout_str) appendTermSpan(res.stdout_str, '');
-          if (res.stderr_str) appendTermSpan((res.stdout_str && !res.stdout_str.endsWith('\n') ? '\n' : '') + res.stderr_str, 'term-err');
-        } else if (res.timed_out) {
+        // Always flush any stdout/stderr that wasn't already streamed (e.g. compile/runtime errors before stream flush)
+        const fullOut = res.stdout_str || '';
+        const fullErr = res.stderr_str || '';
+        if (fullOut.length > streamedOut.length && fullOut.startsWith(streamedOut)) {
+          appendTermSpan(fullOut.slice(streamedOut.length), '');
+        } else if (!streamedOut && fullOut) {
+          appendTermSpan(fullOut, '');
+        }
+        if (fullErr.length > streamedErr.length && fullErr.startsWith(streamedErr)) {
+          const tailErr = fullErr.slice(streamedErr.length);
+          appendTermSpan((fullOut && !fullOut.endsWith('\n') && !streamedErr ? '\n' : '') + tailErr, 'term-err');
+        } else if (!streamedErr && fullErr) {
+          appendTermSpan((fullOut && !fullOut.endsWith('\n') ? '\n' : '') + fullErr, 'term-err');
+        }
+        if (res.timed_out) {
           setTermStatus('Timed out', 'err');
           appendTermSpan('\n[timed out]\n', 'term-meta');
           return;
