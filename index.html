@@ -8186,7 +8186,9 @@
   }
 
   $('termCloseBtn').onclick = closeTerminal;
-  $('termModal').onclick = e => { if (e.target === $('termModal')) closeTerminal(); };
+  let termMouseDownOnBackdrop = false;
+  $('termModal').addEventListener('pointerdown', e => { termMouseDownOnBackdrop = (e.target === $('termModal')); });
+  $('termModal').onclick = e => { if (termMouseDownOnBackdrop && e.target === $('termModal')) closeTerminal(); termMouseDownOnBackdrop = false; };
   $('termRerunBtn').onclick = runMiniIde;
   $('termEofBtn').onclick = () => {
     if (termSession.live && termSession.waitingLive) {
@@ -8645,7 +8647,9 @@
   }
 
   $('miniCloseBtn').onclick = closeScratchpad;
-  miniIdeModal.onclick = e => { if (e.target === miniIdeModal) closeScratchpad(); };
+  let miniMouseDownOnBackdrop = false;
+  miniIdeModal.addEventListener('pointerdown', e => { miniMouseDownOnBackdrop = (e.target === miniIdeModal); });
+  miniIdeModal.onclick = e => { if (miniMouseDownOnBackdrop && e.target === miniIdeModal) closeScratchpad(); miniMouseDownOnBackdrop = false; };
   $('miniExpandBtn').onclick = () => {
     const modal = document.querySelector('.mini-modal');
     const expanded = modal.classList.toggle('expanded');
