@@ -210,6 +210,7 @@ def _disce_exec_live(code_str, read_line_cb, read_all_cb, out_cb, err_cb):
 def _disce_exec(code_str, stdin_str, interactive=False, eof=False):
     old_in, old_out, old_err = sys.stdin, sys.stdout, sys.stderr
     old_limit = sys.getrecursionlimit()
+    old_modules = set(sys.modules.keys())
     sys.setrecursionlimit(2000)
     sys.stdin = _InteractiveStdin(stdin_str, eof) if interactive else io.StringIO(stdin_str)
     out_buf = _CappedStringIO(_MAX_STDOUT)
@@ -247,6 +248,9 @@ def _disce_exec(code_str, stdin_str, interactive=False, eof=False):
     finally:
         sys.stdin, sys.stdout, sys.stderr = old_in, old_out, old_err
         sys.setrecursionlimit(old_limit)
+        for _mk in list(sys.modules.keys()):
+            if _mk not in old_modules:
+                sys.modules.pop(_mk, None)
     return [rc, out_buf.getvalue(), err_buf.getvalue(), needs_input]
 `;
 
@@ -458,20 +462,28 @@ self.onmessage = async (ev) => {
       const t0 = performance.now();
       let run;
       if (ev.data.sab && pyExecLiveFn) {
+        const SAB_IDLE = 0;
+        const SAB_WAITING = 1;
+        const SAB_DATA = 2;
+        const SAB_EOF = 3;
+        const SAB_ABORT = 4;
         const ctrl = new Int32Array(ev.data.sab, 0, 4);
         const data = new Uint8Array(ev.data.sab, 16);
         let q = new Uint8Array(0);
         let qPos = 0;
         let eofHit = false;
+        let aborted = false;
         const waitNext = () => {
-          if (eofHit) return false;
-          Atomics.store(ctrl, 0, 1);
+          if (eofHit || aborted) return false;
+          Atomics.store(ctrl, 0, SAB_WAITING);
           self.postMessage({ type: 'term_need_input', id });
-          Atomics.wait(ctrl, 0, 1);
-          const st = Atomics.load(ctrl, 0);
-          Atomics.store(ctrl, 0, 0);
-          if (st === 3 || st === 4) { eofHit = true; return false; }
-          if (st === 2) {
+          while (Atomics.load(ctrl, 0) === SAB_WAITING) {
+            Atomics.wait(ctrl, 0, SAB_WAITING);
+          }
+          const st = Atomics.exchange(ctrl, 0, SAB_IDLE);
+          if (st === SAB_ABORT) { aborted = true; eofHit = true; return false; }
+          if (st === SAB_EOF) { eofHit = true; return false; }
+          if (st === SAB_DATA) {
             const len = Math.max(0, Math.min(data.length, Atomics.load(ctrl, 1)));
             q = data.slice(0, len);
             qPos = 0;

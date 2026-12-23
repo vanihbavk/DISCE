@@ -90,7 +90,7 @@ async function sha256Hex(str) {
   return toHex(new Uint8Array(digest));
 }
 
-async function deriveHash(secret, saltHex) {
+async function deriveHash(secret, saltHex, iterations = PBKDF2_ITERS) {
   const key = await crypto.subtle.importKey(
     'raw',
     new TextEncoder().encode(secret),
@@ -102,7 +102,7 @@ async function deriveHash(secret, saltHex) {
     {
       name: 'PBKDF2',
       salt: fromHex(saltHex),
-      iterations: PBKDF2_ITERS,
+      iterations,
       hash: 'SHA-256',
     },
     key,
@@ -113,7 +113,7 @@ async function deriveHash(secret, saltHex) {
 
 async function hashSecret(secret) {
   const saltHex = randomHex(16);
-  const hashHex = await deriveHash(secret, saltHex);
+  const hashHex = await deriveHash(secret, saltHex, PBKDF2_ITERS);
   return `${PBKDF2_ITERS}:${saltHex}:${hashHex}`;
 }
 
@@ -121,9 +121,11 @@ async function verifySecret(secret, stored) {
   if (typeof stored !== 'string') return false;
   const parts = stored.split(':');
   if (parts.length !== 3) return false;
+  const iters = Number.parseInt(parts[0], 10);
+  if (!Number.isFinite(iters) || iters < 1000 || iters > 1000000) return false;
   const saltHex = parts[1];
   const expectedHex = parts[2];
-  const actualHex = await deriveHash(secret, saltHex);
+  const actualHex = await deriveHash(secret, saltHex, iters);
   return constantTimeEqual(fromHex(actualHex), fromHex(expectedHex));
 }
 
@@ -165,16 +167,15 @@ async function readJsonBody(request, maxBytes = 16384) {
 
 async function checkRateLimit(db, key, limit, windowMs) {
   const now = Date.now();
-  const row = await db.prepare('SELECT count, reset_at FROM rate_limits WHERE key = ?').bind(key).first();
-  if (!row || row.reset_at <= now) {
-    await db.prepare(
-      'INSERT INTO rate_limits (key, count, reset_at) VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET count = 1, reset_at = excluded.reset_at'
-    ).bind(key, now + windowMs).run();
-    return true;
-  }
-  if (row.count >= limit) return false;
-  await db.prepare('UPDATE rate_limits SET count = count + 1 WHERE key = ?').bind(key).run();
-  return true;
+  const nextReset = now + windowMs;
+  const row = await db.prepare(
+    `INSERT INTO rate_limits (key, count, reset_at) VALUES (?, 1, ?)
+     ON CONFLICT(key) DO UPDATE SET
+       count = CASE WHEN rate_limits.reset_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
+       reset_at = CASE WHEN rate_limits.reset_at <= ? THEN excluded.reset_at ELSE rate_limits.reset_at END
+     RETURNING count`
+  ).bind(key, nextReset, now, now).first();
+  return Boolean(row && row.count <= limit);
 }
 
 async function getAuthedSession(request, db) {
@@ -417,6 +418,30 @@ export async function onRequest(context) {
       if (!gz) return json(request, { ok: false, error: 'Missing compressed progress payload.' }, 400);
       if (!gz.startsWith('H4sI') || !/^[A-Za-z0-9+/=]+$/.test(gz)) {
         return json(request, { ok: false, error: 'Invalid compressed progress format.' }, 400);
+      }
+      // Validate gzip integrity and cap decompressed size (2 MB)
+      try {
+        const bin = atob(gz);
+        const raw = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) raw[i] = bin.charCodeAt(i);
+        const ds = new DecompressionStream('gzip');
+        const writer = ds.writable.getWriter();
+        const reader = ds.readable.getReader();
+        writer.write(raw);
+        writer.close();
+        let total = 0;
+        const maxDecomp = 2 * 1024 * 1024;
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > maxDecomp) {
+            await reader.cancel();
+            return json(request, { ok: false, error: 'Decompressed progress exceeds limit.' }, 413);
+          }
+        }
+      } catch (_) {
+        return json(request, { ok: false, error: 'Corrupt gzip progress payload.' }, 400);
       }
 
       const now = Date.now();

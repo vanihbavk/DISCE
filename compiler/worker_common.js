@@ -98,9 +98,10 @@
       }
       Atomics.store(ctrl, 0, SAB_WAITING);
       self.postMessage({ type: 'term_need_input', id: reqId });
-      Atomics.wait(ctrl, 0, SAB_WAITING);
-      const st = Atomics.load(ctrl, 0);
-      Atomics.store(ctrl, 0, SAB_IDLE);
+      while (Atomics.load(ctrl, 0) === SAB_WAITING) {
+        Atomics.wait(ctrl, 0, SAB_WAITING);
+      }
+      const st = Atomics.exchange(ctrl, 0, SAB_IDLE);
       if (st === SAB_ABORT) {
         aborted = true;
         eofHit = true;

@@ -1,12 +1,13 @@
 'use strict';
 
-const APP_CACHE = 'disce-app-lofi-cc0-v18';
+const APP_CACHE = 'disce-app-b0de20de';
 const DATA_CACHE = `${APP_CACHE}-data`;
 const PACK_CACHE = 'disce-lang-packs';
 const AUDIO_CACHE = 'disce-audio-v1';
 
 const ASSETS = [
   './',
+  './index.html',
   './bridge.js',
   './manifest.json',
   './icon.svg',
@@ -98,6 +99,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Bypass SW cache lookup for Range requests so Safari/WebKit seeking/playback never breaks
+  if (event.request.headers.has('range')) return;
+
   const isAudioCdn = url.startsWith('https://cdn.jsdelivr.net/gh/vanihbavk/DISCE@main/assets/audio/');
   if (isAudioCdn) {
     event.respondWith(
@@ -128,6 +132,24 @@ self.addEventListener('fetch', (event) => {
 
   // Never cache authenticated API calls
   if (pathname.startsWith('/api/')) return;
+
+  // Local Focus Audio files: cache-first in AUDIO_CACHE (never bloat APP_CACHE)
+  if (pathname.includes('/assets/audio/')) {
+    event.respondWith(
+      caches.open(AUDIO_CACHE).then((cache) =>
+        cache.match(event.request).then((cached) => {
+          if (cached) return cached;
+          return fetch(event.request).then((res) => {
+            if (res && res.status === 200) {
+              event.waitUntil(cache.put(event.request, res.clone()).catch(() => {}));
+            }
+            return res;
+          });
+        })
+      )
+    );
+    return;
+  }
 
   // Immutable fonts & KaTeX: cache-first in APP_CACHE
   const isImmutable =

@@ -158,6 +158,8 @@ function formatArgs(args) {
 
 function compileJs(codeStr) {
   try {
+    // Keep outer wrapper non-strict so `eval` is a valid parameter name that shadows global eval
+    // in the inner strict-mode function scope.
     const fn = new Function(
       'console',
       'readAll',
@@ -171,7 +173,17 @@ function compileJs(codeStr) {
       'close',
       'fetch',
       'importScripts',
-      `"use strict";\n${codeStr}\n`
+      'Function',
+      'eval',
+      'XMLHttpRequest',
+      'WebSocket',
+      'Worker',
+      'SharedArrayBuffer',
+      'Atomics',
+      'caches',
+      'navigator',
+      'location',
+      `return (function() {\n"use strict";\n${codeStr}\n}).call(undefined);`
     );
     return { ok: true, fn, log: '' };
   } catch (err) {
@@ -239,7 +251,6 @@ function execJs(fn, stdinStr, interactive = false, eof = false, live = null) {
     const nl = text.indexOf('\n', pos);
     let line;
     if (nl === -1) {
-      if (interactive && !eof) throw new NeedsInputError();
       line = text.slice(pos);
       pos = text.length;
     } else {
@@ -272,7 +283,13 @@ function execJs(fn, stdinStr, interactive = false, eof = false, live = null) {
   let exitCode = 0;
   let needsInput = false;
   try {
-    fn(sandboxConsole, readAll, readLine, sandboxRequire, sandboxProcess, undefined, undefined, undefined, undefined, undefined, undefined, undefined);
+    fn(
+      sandboxConsole, readAll, readLine, sandboxRequire, sandboxProcess,
+      undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined
+    );
   } catch (err) {
     if (err && typeof err._disceExit === 'number') {
       exitCode = err._disceExit;

@@ -387,11 +387,12 @@ const JAVA_LINE_IN_HELPER = [
   '        return i;',
   '    }',
   '}',
-  'class _DisceScanner {',
+  'class _DisceScanner implements java.io.Closeable {',
   '    private final java.io.InputStream in;',
   '    private String line = null;',
   '    private int pos = 0;',
   '    private boolean eof = false;',
+  '    private String delimRegex = null;',
   '    _DisceScanner(java.io.InputStream in) { this.in = in; }',
   '    private String readRawLine() {',
   '        if (eof) return null;',
@@ -408,6 +409,10 @@ const JAVA_LINE_IN_HELPER = [
   '        eof = true;',
   '        return sb.length() > 0 ? sb.toString() : null;',
   '    }',
+  '    private boolean isDelim(char ch) {',
+  '        if (delimRegex == null) return Character.isWhitespace(ch);',
+  '        return java.util.regex.Pattern.matches(delimRegex, String.valueOf(ch));',
+  '    }',
   '    private boolean ensureToken() {',
   '        while (true) {',
   '            if (line == null || pos >= line.length()) {',
@@ -415,7 +420,7 @@ const JAVA_LINE_IN_HELPER = [
   '                pos = 0;',
   '                if (line == null) return false;',
   '            }',
-  '            while (pos < line.length() && Character.isWhitespace(line.charAt(pos))) pos++;',
+  '            while (pos < line.length() && isDelim(line.charAt(pos))) pos++;',
   '            if (pos < line.length()) return true;',
   '            line = null;',
   '        }',
@@ -425,7 +430,7 @@ const JAVA_LINE_IN_HELPER = [
   '    public String next() {',
   '        if (!ensureToken()) throw new java.util.NoSuchElementException();',
   '        int start = pos;',
-  '        while (pos < line.length() && !Character.isWhitespace(line.charAt(pos))) pos++;',
+  '        while (pos < line.length() && !isDelim(line.charAt(pos))) pos++;',
   '        return line.substring(start, pos);',
   '    }',
   '    public String nextLine() {',
@@ -441,11 +446,27 @@ const JAVA_LINE_IN_HELPER = [
   '        if (s == null) throw new java.util.NoSuchElementException();',
   '        return s;',
   '    }',
+  '    public _DisceScanner useDelimiter(String pattern) { this.delimRegex = pattern; return this; }',
   '    public int nextInt() { return Integer.parseInt(next()); }',
   '    public long nextLong() { return Long.parseLong(next()); }',
+  '    public byte nextByte() { return Byte.parseByte(next()); }',
+  '    public short nextShort() { return Short.parseShort(next()); }',
   '    public double nextDouble() { return Double.parseDouble(next()); }',
   '    public float nextFloat() { return Float.parseFloat(next()); }',
   '    public boolean nextBoolean() { return Boolean.parseBoolean(next()); }',
+  '    public boolean hasNextDouble() {',
+  '        if (!ensureToken()) return false;',
+  '        int start = pos, end = pos;',
+  '        while (end < line.length() && !Character.isWhitespace(line.charAt(end))) end++;',
+  '        try { Double.parseDouble(line.substring(start, end)); return true; } catch (Exception e) { return false; }',
+  '    }',
+  '    public boolean hasNextBoolean() {',
+  '        if (!ensureToken()) return false;',
+  '        int start = pos, end = pos;',
+  '        while (end < line.length() && !Character.isWhitespace(line.charAt(end))) end++;',
+  '        String tok = line.substring(start, end);',
+  '        return tok.equalsIgnoreCase("true") || tok.equalsIgnoreCase("false");',
+  '    }',
   '    public boolean hasNextInt() {',
   '        if (!ensureToken()) return false;',
   '        int start = pos, end = pos;',
@@ -470,7 +491,7 @@ function wrapJavaLiveStdin(source) {
   let out = '';
   let lastIdx = 0;
   let changed = false;
-  const scRe = /\b(?:java\.util\.)?Scanner\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*new\s+(?:java\.util\.)?Scanner\s*\(\s*System\s*\.\s*in\s*\)/g;
+  const scRe = /\b(?:(?:java\.util\.)?Scanner|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*new\s+(?:java\.util\.)?Scanner\s*\(\s*System\s*\.\s*in\s*\)/g;
   let m;
   while ((m = scRe.exec(stripped)) !== null) {
     out += code.slice(lastIdx, m.index) + `_DisceScanner ${m[1]} = new _DisceScanner(_DisceLineIn.get())`;
@@ -478,6 +499,37 @@ function wrapJavaLiveStdin(source) {
     changed = true;
   }
   let cur = out + code.slice(lastIdx);
+
+  // Also rewrite split declarations like `Scanner sc; ... sc = new Scanner(System.in);`
+  stripped = stripCommentsAndStrings(cur);
+  const splitAssignRe = /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*new\s+(?:java\.util\.)?Scanner\s*\(\s*System\s*\.\s*in\s*\)/g;
+  const splitVars = new Set();
+  while ((m = splitAssignRe.exec(stripped)) !== null) {
+    splitVars.add(m[1]);
+  }
+  if (splitVars.size > 0) {
+    out = '';
+    lastIdx = 0;
+    splitAssignRe.lastIndex = 0;
+    while ((m = splitAssignRe.exec(stripped)) !== null) {
+      out += cur.slice(lastIdx, m.index) + `${m[1]} = new _DisceScanner(_DisceLineIn.get())`;
+      lastIdx = m.index + m[0].length;
+      changed = true;
+    }
+    cur = out + cur.slice(lastIdx);
+    for (const vn of splitVars) {
+      const declRe = new RegExp(`\\b(?:java\\.util\\.)?Scanner\\s+(${vn})\\b`, 'g');
+      stripped = stripCommentsAndStrings(cur);
+      out = '';
+      lastIdx = 0;
+      while ((m = declRe.exec(stripped)) !== null) {
+        out += cur.slice(lastIdx, m.index) + `_DisceScanner ${m[1]}`;
+        lastIdx = m.index + m[0].length;
+        changed = true;
+      }
+      cur = out + cur.slice(lastIdx);
+    }
+  }
 
   // Then rewrite any remaining `System.in` references to `_DisceLineIn.get()`
   stripped = stripCommentsAndStrings(cur);
@@ -674,13 +726,16 @@ self.onmessage = async (ev) => {
         reqId: id,
       });
       const tle = Boolean(run.timedOut);
+      const isCompErr = Boolean(run.crashed || (!run.ok && run.runMs === undefined && run.stderr));
       self.postMessage({
         id,
         ok: true,
         res: {
           needs_input: false,
           streamed: hasSab,
-          status: tle ? 'TLE' : (run.exitCode !== 0 ? 'RE' : 'OK'),
+          compile_error: isCompErr,
+          compiler_log: isCompErr ? (run.stderr || 'Compilation failed.') : '',
+          status: isCompErr ? 'CE' : (tle ? 'TLE' : (run.exitCode !== 0 ? 'RE' : 'OK')),
           exit_code: run.exitCode,
           elapsed_ms: Math.round(run.runMs || 0),
           stdout_str: (run.stdout || '').slice(0, MAX_STDOUT),

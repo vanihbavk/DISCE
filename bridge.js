@@ -905,7 +905,8 @@
     const compileTimeout = compileTimeoutFor(execLang);
     try {
       const deferJavaCompile = execLang === 'java' && window.axiomLiveSupported();
-      const comp = await callLane(execLang, 'compileFreestyle', { code, isC, deferJavaCompile }, compileTimeout);
+      const deferCompile = (execLang === 'java' || execLang === 'cpp') && window.axiomLiveSupported();
+      const comp = await callLane(execLang, 'compileFreestyle', { code, isC, deferJavaCompile, deferCompile }, compileTimeout);
       if (myGen !== activeFreestyleGen) return { aborted: true, compiled: false, compiler_log: '' };
       return {
         compiled: !!comp.compiled,
@@ -958,12 +959,39 @@
     const timeoutMs = (execLang === 'cpp' || execLang === 'java') ? FREESTYLE_NATIVE_TIMEOUT_MS : FREESTYLE_TIMEOUT_MS;
     let settled = false;
 
-    const writeBytes = (bytes) => {
-      const n = Math.min(bytes.length, data.length);
+    const pendingQueue = [];
+    const writeUtf8Chunk = (bytes) => {
+      let n = Math.min(bytes.length, data.length);
+      if (n < bytes.length) {
+        // Trim back to a valid UTF-8 character boundary
+        while (n > 0 && (bytes[n] & 0xC0) === 0x80) n--;
+      }
       data.set(bytes.subarray(0, n), 0);
       Atomics.store(ctrl, 1, n);
       Atomics.store(ctrl, 0, 2);
       Atomics.notify(ctrl, 0, 1);
+      if (n < bytes.length) {
+        pendingQueue.unshift({ type: 'bytes', bytes: bytes.subarray(n) });
+      }
+    };
+    const flushPending = () => {
+      if (pendingQueue.length === 0) return false;
+      if (Atomics.load(ctrl, 0) !== 1) return false;
+      const item = pendingQueue.shift();
+      if (item.type === 'eof') {
+        Atomics.store(ctrl, 0, 3);
+        Atomics.notify(ctrl, 0, 1);
+      } else {
+        writeUtf8Chunk(item.bytes);
+      }
+      return true;
+    };
+    const writeBytes = (bytes) => {
+      if (Atomics.load(ctrl, 0) === 1 && pendingQueue.length === 0) {
+        writeUtf8Chunk(bytes);
+      } else {
+        pendingQueue.push({ type: 'bytes', bytes });
+      }
     };
 
     const done = new Promise((resolve) => {
@@ -981,6 +1009,8 @@
             timed_out: false,
             needs_input: false,
             streamed: Boolean(r && r.streamed),
+            compile_error: Boolean(r && r.compile_error),
+            compiler_log: (r && r.compiler_log) || '',
             exit_code: r ? r.exit_code : 1,
             elapsed_ms: r ? r.elapsed_ms : 0,
             stdout_str: (r && r.stdout_str) || '',
@@ -1009,6 +1039,10 @@
           if (msg.type === 'term_stream') {
             if (typeof handlers.onStream === 'function') handlers.onStream(msg.stream, msg.text || '');
           } else if (msg.type === 'term_need_input') {
+            if (flushPending()) {
+              if (entry._armTimer) entry._armTimer();
+              return;
+            }
             // Pause execution timeout while waiting on the user at a prompt!
             clearTimeout(entry.timer);
             entry.timer = null;
@@ -1021,7 +1055,14 @@
         entry.timer = setTimeout(() => {
           if (lane.pending.has(id)) {
             lane.pending.delete(id);
-            entry.reject(new Error('TIMEOUT'));
+            const timeoutErr = new Error('TIMEOUT');
+            entry.reject(timeoutErr);
+            const siblings = Array.from(lane.pending.values());
+            lane.pending.clear();
+            for (const sib of siblings) {
+              if (sib.timer) clearTimeout(sib.timer);
+              try { sib.reject(new Error('ABORTED')); } catch (_) {}
+            }
             destroyLane(lane);
           }
         }, timeoutMs);
@@ -1050,8 +1091,12 @@
         if (settled) return;
         const entry = lane.pending.get(id);
         if (entry && entry._armTimer) entry._armTimer();
-        Atomics.store(ctrl, 0, 3);
-        Atomics.notify(ctrl, 0, 1);
+        if (Atomics.load(ctrl, 0) === 1 && pendingQueue.length === 0) {
+          Atomics.store(ctrl, 0, 3);
+          Atomics.notify(ctrl, 0, 1);
+        } else {
+          pendingQueue.push({ type: 'eof' });
+        }
       },
       abort: () => {
         if (settled) return;

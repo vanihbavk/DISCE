@@ -1699,6 +1699,11 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .pack-row.pack-highlight {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
   }
   .pack-row-top {
     display: flex;
@@ -3867,6 +3872,12 @@
   }
   .term-input-row.hidden { display: none; }
   .term-prompt-caret {
+    display: inline-block;
+    color: #8d887a;
+    margin-right: 6px;
+    user-select: none;
+  }
+  .term-prompt-caret.hidden {
     display: none;
   }
   .term-input {
@@ -4601,6 +4612,7 @@
   const judgeModal = $('judgeModal');
   const miniIdeModal = $('miniIdeModal');
   const miniInput = $('miniInput');
+  let miniInputLoaded = false;
 
   let topModalZ = 200;
   const modalStackObs = new MutationObserver(muts => {
@@ -5356,12 +5368,42 @@
       .replace(/'/g, '&#39;');
   }
 
+  let _katexPending = false;
+  let _katexHooked = false;
   function renderMathInline(expr, displayMode) {
     if (typeof katex !== 'undefined') {
       return katex.renderToString(expr, { displayMode, throwOnError: false });
     }
-    return escapeHtml(expr);
+    _katexPending = true;
+    return `<span class="math-pending" data-expr="${escapeHtml(expr)}" data-display="${displayMode ? '1' : '0'}">${escapeHtml(expr)}</span>`;
   }
+  function flushPendingKatex() {
+    if (typeof katex === 'undefined' || !_katexPending) return;
+    const nodes = document.querySelectorAll('.math-pending[data-expr]');
+    if (!nodes.length) {
+      _katexPending = false;
+      return;
+    }
+    nodes.forEach(node => {
+      const expr = node.getAttribute('data-expr') || '';
+      const disp = node.getAttribute('data-display') === '1';
+      try {
+        const tmp = document.createElement('span');
+        tmp.innerHTML = katex.renderToString(expr, { displayMode: disp, throwOnError: false });
+        if (tmp.firstChild) node.replaceWith(tmp.firstChild);
+      } catch (_) {}
+    });
+    _katexPending = false;
+  }
+  function ensureKatexLoadHook() {
+    if (_katexHooked) return;
+    _katexHooked = true;
+    if (typeof katex !== 'undefined') return;
+    const script = document.querySelector('script[src*="katex.min.js"]');
+    if (script) script.addEventListener('load', flushPendingKatex, { once: true });
+    window.addEventListener('load', flushPendingKatex, { once: true });
+  }
+  ensureKatexLoadHook();
 
   const _inlineCache = new Map();
   function formatInline(text) {
@@ -5623,9 +5665,9 @@
     return `<div class="expl-timeline"><div class="expl-tl-hdr"><span>Walkthrough</span><span>${items.length} steps</span></div><div class="expl-tl-list">${rowsHtml}</div></div>`;
   }
 
-  function renderCodeBlock(inner, isExplanation, lang = '') {
+  function renderCodeBlock(inner, isExplanation, lang = '', flags = '') {
     const clean = inner.replace(/\n$/, '');
-    const ideHtml = renderIdeCodeFrame(clean, lang);
+    const ideHtml = renderIdeCodeFrame(clean, lang, flags);
     if (ideHtml) return ideHtml;
     if (!isExplanation) {
       return `<pre class="expl-pre">${escapeHtml(clean)}</pre>`;
@@ -5806,8 +5848,8 @@
 
   function renderRichText(el, raw, isExplanation = false) {
     const blockTokens = [];
-    let staged = String(raw || '').replace(/\r\n/g, '\n').replace(/```([a-zA-Z0-9_+-]*)\n([\s\S]*?)```/g, (_, lang, inner) => {
-      blockTokens.push(renderCodeBlock(inner, isExplanation, lang));
+    let staged = String(raw || '').replace(/\r\n/g, '\n').replace(/```([a-zA-Z0-9_+-]*)([^\n]*)\n([\s\S]*?)```/g, (_, lang, flags, inner) => {
+      blockTokens.push(renderCodeBlock(inner, isExplanation, lang, flags));
       return `\n\n@@AXBLK${blockTokens.length - 1}@@\n\n`;
     });
     staged = staged.replace(/<svg\b[\s\S]*?<\/svg>/gi, m => {
@@ -6447,9 +6489,10 @@
 
   const IDE_LANG_BADGES = { c: 'C', cpp: 'C++', java: 'JAVA', python: 'PYTHON', js: 'JS' };
 
-  function renderIdeCodeFrame(rawCode, lang) {
+  function renderIdeCodeFrame(rawCode, lang, flags = '') {
     const norm = normalizeCodeLang(lang);
     if (!norm) return null;
+    const noRun = /\bnorun\b/i.test(String(flags || ''));
     const clean = String(rawCode || '').replace(/\n$/, '');
     const hiHtml = highlightByLang(clean, norm);
     const lines = clean.split('\n');
@@ -6457,16 +6500,19 @@
       ? `<div class="bs-code-lines" aria-hidden="true">${lines.map((_, idx) => idx + 1).join('\n')}</div>`
       : '';
     const badge = IDE_LANG_BADGES[norm] || norm.toUpperCase();
+    const runBtnHtml = noRun
+      ? ''
+      : `<button type="button" class="bs-run-btn" data-run-lang="${norm}" title="Open and run in Scratchpad">` +
+          `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>` +
+          `<span>Run</span>` +
+        `</button>`;
     return (
       `<div class="bs-code-ide" data-lang="${norm}">` +
         `<div class="bs-code-ide-hdr">` +
           `<span class="bs-code-lang">${badge}</span>` +
           `<div class="bs-code-actions">` +
             `<button type="button" class="bs-copy-btn" data-copy="1">Copy</button>` +
-            `<button type="button" class="bs-run-btn" data-run-lang="${norm}" title="Open and run in Scratchpad">` +
-              `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>` +
-              `<span>Run</span>` +
-            `</button>` +
+            runBtnHtml +
           `</div>` +
         `</div>` +
         `<div class="bs-code-body">` +
@@ -7026,7 +7072,8 @@
   }
 
   window.addEventListener('hashchange', () => {
-    if (!cloudSignedIn) {
+    const isLocalTest = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    if (!cloudSignedIn && !isLocalTest) {
       showAuthGate('login');
       return;
     }
@@ -7583,6 +7630,8 @@
     list.appendChild(jsRow);
 
     const packs = await window.axiomGetLangPacks();
+    const audioRow = await buildAudioPackRow(list);
+    if (audioRow) list.appendChild(audioRow);
     packs.forEach(pk => {
       const row = document.createElement('div');
       row.className = 'pack-row';
@@ -7624,8 +7673,18 @@
             if (!anyBusy) await renderLangPackList();
             if (req) {
               $('backupModal').classList.add('hidden');
-              if (req.target === 'mini') await setMiniLang(req.lang, true);
-              else await setLang(req.lang, true);
+              if (req.target === 'mini') {
+                await setMiniLang(req.lang, true);
+                if (req.openAndRun) {
+                  miniIdeModal.classList.remove('hidden');
+                  updateMiniEditorView();
+                  await runMiniIde();
+                }
+              } else if (req.target === 'audio') {
+                if (typeof window.discePlayAudioAfterInstall === 'function') window.discePlayAudioAfterInstall();
+              } else {
+                await setLang(req.lang, true);
+              }
             }
           } catch (err) {
             dlBtn.disabled = false;
@@ -7687,15 +7746,23 @@
 
   async function setMiniLang(lang, skipPackCheck = false) {
     if (lang !== 'c' && lang !== 'js' && lang !== 'cpp' && lang !== 'java' && lang !== 'python') return;
-    if (state.miniLang === lang) return;
+    if (state.miniLang === lang) {
+      if (!miniInputLoaded) {
+        miniInput.value = getMiniBufferFor(lang);
+        miniInputLoaded = true;
+        updateMiniEditorView();
+      }
+      return;
+    }
     if (!skipPackCheck && !(await isHeavyLangInstalled(lang))) {
       await openLangPackModal({ target: 'mini', lang });
       return;
     }
-    setMiniBufferFor(state.miniLang, miniInput.value);
+    if (miniInputLoaded) setMiniBufferFor(state.miniLang, miniInput.value);
     state.miniLang = lang;
     updateLangUI();
     miniInput.value = getMiniBufferFor(lang);
+    miniInputLoaded = true;
     updateMiniEditorView();
     if (typeof window.axiomWarmupCompiler === 'function') window.axiomWarmupCompiler(lang, true);
     scheduleLocalSaveOnly();
@@ -7858,7 +7925,6 @@
     const myEvalId = ++activeEvalId;
     const evalLevelId = state.levelId;
     const evalIdx = state.idx;
-    const wasShowingSolution = state.showingSolution;
     const q = state.questions[evalIdx];
     const lang = state.lang;
     const src = codeInput.value;
@@ -8021,7 +8087,22 @@
     prevOutLen: 0,
     prevErrLen: 0,
     coldTimer: null,
+    live: null,
+    waitingLive: false,
   };
+
+  function updateTermPromptCaret() {
+    const caret = document.querySelector('#termInputRow .term-prompt-caret');
+    if (!caret) return;
+    const txt = $('termLog').textContent || '';
+    caret.classList.toggle('hidden', txt.length > 0 && !txt.endsWith('\n'));
+  }
+
+  function resizeTermInput() {
+    const inp = $('termInput');
+    if (!inp) return;
+    inp.size = Math.max(12, Math.min(80, (inp.value || '').length + 2));
+  }
 
   function appendTermSpan(text, cls) {
     if (!text) return;
@@ -8089,6 +8170,8 @@
         $('termInputRow').classList.remove('hidden');
         $('termEofBtn').classList.remove('hidden');
         $('termInput').value = '';
+        updateTermPromptCaret();
+        resizeTermInput();
         $('termInput').focus();
         $('termBody').scrollTop = $('termBody').scrollHeight;
         return;
@@ -8124,12 +8207,14 @@
       appendTermSpan('No Code', 'term-err');
       return;
     }
-    if (!(await isHeavyLangInstalled(lang))) {
-      await openLangPackModal({ target: 'mini', lang });
-      return;
-    }
     termSession.runId++;
     const myRunId = termSession.runId;
+    if (!(await isHeavyLangInstalled(lang))) {
+      if (myRunId !== termSession.runId) return;
+      await openLangPackModal({ target: 'mini', lang, openAndRun: true });
+      return;
+    }
+    if (myRunId !== termSession.runId) return;
     if (termSession.live) {
       try { termSession.live.abort(); } catch (_) {}
       termSession.live = null;
@@ -8184,6 +8269,8 @@
             $('termInputRow').classList.remove('hidden');
             $('termEofBtn').classList.remove('hidden');
             $('termInput').value = '';
+            updateTermPromptCaret();
+            resizeTermInput();
             $('termInput').focus();
             $('termBody').scrollTop = $('termBody').scrollHeight;
           },
@@ -8196,19 +8283,26 @@
         $('termInputRow').classList.add('hidden');
         $('termEofBtn').classList.add('hidden');
         if (res.aborted) return;
+        if (res.compile_error) {
+          setTermStatus('Compile Error', 'err');
+          appendTermSpan(res.compiler_log || res.stderr_str || 'Compilation failed.', 'term-err');
+          return;
+        }
         // Always flush any stdout/stderr that wasn't already streamed (e.g. compile/runtime errors before stream flush)
         const fullOut = res.stdout_str || '';
         const fullErr = res.stderr_str || '';
         if (fullOut.length > streamedOut.length && fullOut.startsWith(streamedOut)) {
           appendTermSpan(fullOut.slice(streamedOut.length), '');
-        } else if (!streamedOut && fullOut) {
-          appendTermSpan(fullOut, '');
+        } else if (fullOut && fullOut !== streamedOut) {
+          if (!streamedOut) appendTermSpan(fullOut, '');
+          else if (fullOut.length > streamedOut.length) appendTermSpan(fullOut.slice(streamedOut.length), '');
         }
         if (fullErr.length > streamedErr.length && fullErr.startsWith(streamedErr)) {
           const tailErr = fullErr.slice(streamedErr.length);
           appendTermSpan((fullOut && !fullOut.endsWith('\n') && !streamedErr ? '\n' : '') + tailErr, 'term-err');
-        } else if (!streamedErr && fullErr) {
-          appendTermSpan((fullOut && !fullOut.endsWith('\n') ? '\n' : '') + fullErr, 'term-err');
+        } else if (fullErr && fullErr !== streamedErr) {
+          const errOut = !streamedErr ? fullErr : (fullErr.length > streamedErr.length ? fullErr.slice(streamedErr.length) : '');
+          if (errOut) appendTermSpan((fullOut && !fullOut.endsWith('\n') && !streamedErr ? '\n' : '') + errOut, 'term-err');
         }
         if (res.timed_out) {
           setTermStatus('Timed out', 'err');
@@ -8250,6 +8344,7 @@
   $('termBody').onclick = () => {
     if (!$('termInputRow').classList.contains('hidden')) $('termInput').focus();
   };
+  $('termInput').addEventListener('input', resizeTermInput);
   $('termInput').addEventListener('keydown', e => {
     if (termSession.live) {
       if (!termSession.waitingLive) return;
@@ -8277,6 +8372,8 @@
     if (e.key === 'Enter') {
       e.preventDefault();
       const line = $('termInput').value;
+      $('termInput').value = '';
+      resizeTermInput();
       appendTermSpan(line + '\n', 'term-echo');
       termSession.stdinBuf += line + '\n';
       stepTerminal(false);
@@ -8668,6 +8765,7 @@
   $('miniIdeBtn').onclick = () => {
     if (state.mode === 'drill') return;
     miniInput.value = getMiniBufferFor(state.miniLang);
+    miniInputLoaded = true;
     updateLangUI();
     miniIdeModal.classList.remove('hidden');
     updateMiniEditorView();
@@ -8712,23 +8810,91 @@
   };
   $('miniRunBtn').onclick = runMiniIde;
 
+  function wrapSnippetForScratchpad(lang, rawCode) {
+    const code = String(rawCode || '');
+    if (lang === 'c') {
+      const present = new Set([...code.matchAll(/#\s*include\s*<([^>]+)>/g)].map(m => m[1]));
+      const hdrs = ['stdio.h', 'stdlib.h', 'string.h', 'stdbool.h', 'stdint.h', 'stddef.h', 'limits.h', 'ctype.h', 'math.h', 'inttypes.h', 'float.h', 'assert.h', 'errno.h'];
+      const needed = hdrs.filter(h => !present.has(h)).map(h => `#include <${h}>`);
+      if (/\bmain\s*\(/.test(code)) {
+        return (needed.length ? needed.join('\n') + '\n' : '') + code;
+      }
+      const lines = code.split('\n');
+      const top = [];
+      const body = [];
+      let brace = 0;
+      for (const ln of lines) {
+        const s = ln.trim();
+        if (!body.length && (s.startsWith('#include') || s.startsWith('#define') || s.startsWith('typedef ') || s.startsWith('struct ') || s === '')) {
+          top.push(ln);
+          brace += (ln.match(/\{/g) || []).length - (ln.match(/\}/g) || []).length;
+          continue;
+        }
+        if (brace > 0) {
+          top.push(ln);
+          brace += (ln.match(/\{/g) || []).length - (ln.match(/\}/g) || []).length;
+          continue;
+        }
+        body.push(ln);
+      }
+      if (!body.length) return (needed.length ? needed.join('\n') + '\n' : '') + code;
+      const indented = body.map(ln => ln.trim() ? '    ' + ln : '').join('\n');
+      return (needed.length ? needed.join('\n') + '\n' : '') + top.join('\n') + '\nint main(void) {\n' + indented + '\n    return 0;\n}\n';
+    }
+    if (lang === 'cpp') {
+      const present = new Set([...code.matchAll(/#\s*include\s*<([^>]+)>/g)].map(m => m[1]));
+      const hdrs = ['iostream', 'vector', 'string', 'algorithm', 'unordered_map', 'unordered_set', 'map', 'set', 'queue', 'stack', 'deque', 'cmath', 'climits', 'cstdint', 'cstring', 'cstddef', 'numeric', 'functional', 'utility', 'sstream', 'iomanip', 'optional', 'memory', 'array', 'tuple', 'bit', 'limits'];
+      const needed = hdrs.filter(h => !present.has(h)).map(h => `#include <${h}>`);
+      if (/\bmain\s*\(/.test(code)) {
+        return (needed.length ? needed.join('\n') + '\n' : '') + code;
+      }
+      const lines = code.split('\n');
+      const top = [];
+      const body = [];
+      for (const ln of lines) {
+        const s = ln.trim();
+        if (!body.length && (s.startsWith('#include') || s.startsWith('#define') || s.startsWith('using ') || s === '')) {
+          top.push(ln);
+          continue;
+        }
+        body.push(ln);
+      }
+      if (!body.length) return (needed.length ? needed.join('\n') + '\n' : '') + code;
+      const indented = body.map(ln => ln.trim() ? '    ' + ln : '').join('\n');
+      return (needed.length ? needed.join('\n') + '\n' : '') + top.join('\n') + '\nint main() {\n' + indented + '\n    return 0;\n}\n';
+    }
+    if (lang === 'java') {
+      const imports = [];
+      if (!/\bimport\s+java\.util\./.test(code)) imports.push('import java.util.*;');
+      if (/\b(IOException|BufferedReader|InputStreamReader|File|PrintWriter|Scanner)\b/.test(code) && !/\bimport\s+java\.io\./.test(code)) {
+        imports.push('import java.io.*;');
+      }
+      const prefix = imports.length ? imports.join('\n') + '\n' : '';
+      if (/\b(class|interface|enum|record)\s+\w+/.test(code)) return prefix + code;
+      const indented = code.split('\n').map(ln => ln.trim() ? '        ' + ln : '').join('\n');
+      return prefix + 'public class Main {\n    public static void main(String[] args) {\n' + indented + '\n    }\n}\n';
+    }
+    return code;
+  }
+
   async function openAndRunInScratchpad(lang, rawCode) {
     if (state.mode === 'drill') return;
     const norm = normalizeCodeLang(lang);
     if (!norm) return;
-    const code = String(rawCode || '');
+    const code = wrapSnippetForScratchpad(norm, String(rawCode || ''));
     if (!(await isHeavyLangInstalled(norm))) {
       setMiniBufferFor(norm, code);
       scheduleLocalSaveOnly();
-      await openLangPackModal({ target: 'mini', lang: norm });
+      await openLangPackModal({ target: 'mini', lang: norm, openAndRun: true });
       return;
     }
     if (state.miniLang !== norm) {
-      setMiniBufferFor(state.miniLang, miniInput.value);
+      if (miniInputLoaded) setMiniBufferFor(state.miniLang, miniInput.value);
       state.miniLang = norm;
     }
     setMiniBufferFor(norm, code);
     miniInput.value = code;
+    miniInputLoaded = true;
     updateLangUI();
     miniIdeModal.classList.remove('hidden');
     updateMiniEditorView();
@@ -8977,7 +9143,8 @@
       // Hard-reset the target deck before assigning src so stale events never stall playback
       inDeck.pause();
       inDeck.volume = 0;
-      if (inDeck.src !== src) inDeck.src = src;
+      const resolvedSrc = new URL(src, location.href).href;
+      if (inDeck.src !== resolvedSrc) inDeck.src = src;
       inDeck.currentTime = 0;
 
       const playPromise = inDeck.play();
@@ -8989,12 +9156,14 @@
             return;
           }
           loading = false;
+          audioErrLabel = '';
           syncLofiUI();
           crossfadeTo(inDeck, outDeck, autoAdvance ? XFADE_SEC * 1000 : 420, myReqId);
-        }).catch(() => {
+        }).catch((err) => {
           if (myReqId !== playReqId) return;
           loading = false;
           playing = false;
+          audioErrLabel = (err && err.name === 'NotAllowedError') ? 'Blocked' : 'Unavailable';
           outDeck.pause();
           outDeck.volume = 0;
           syncLofiUI();
@@ -9028,7 +9197,7 @@
       btn.classList.toggle('active', playing);
       btn.setAttribute('aria-pressed', String(playing));
       if (stateLbl) {
-        stateLbl.textContent = playing ? (loading ? 'Loading...' : 'Playing') : 'Off';
+        stateLbl.textContent = audioErrLabel || (playing ? (loading ? 'Loading...' : 'Playing') : 'Off');
       }
       trackBtns.forEach((b, i) => {
         b.classList.toggle('active', i === trackIdx);
@@ -9046,13 +9215,73 @@
       }
     }
 
-    function setPlaying(next) {
+    let audioErrLabel = '';
+
+    async function isAudioPackInstalled() {
+      if (!('caches' in window)) return false;
+      try {
+        const cache = await caches.open(CACHE_NAME);
+        for (let i = 0; i < TRACKS.length; i++) {
+          const hit = await cache.match(trackUrl(i));
+          if (!hit) return false;
+        }
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    window.disceAudioPackInstalled = isAudioPackInstalled;
+
+    window.disceDownloadAudioPack = async (onProgress) => {
+      if (!('caches' in window)) throw new Error('Cache Storage not available');
+      const cache = await caches.open(CACHE_NAME);
+      for (let i = 0; i < TRACKS.length; i++) {
+        const url = trackUrl(i);
+        const already = await cache.match(url);
+        if (!already) {
+          const res = await fetch(url, { mode: 'cors' });
+          if (!res || !res.ok) throw new Error(`HTTP ${res ? res.status : 'error'} on ${TRACKS[i].file}`);
+          await cache.put(url, res.clone());
+        }
+        cachedSet.add(i);
+        if (typeof onProgress === 'function') {
+          onProgress({ pct: Math.round(((i + 1) / TRACKS.length) * 100), done: i + 1, total: TRACKS.length, file: TRACKS[i].title });
+        }
+      }
+    };
+
+    window.disceRemoveAudioPack = async () => {
+      if (playing) setPlaying(false);
+      for (const u of blobUrls.values()) {
+        try { URL.revokeObjectURL(u); } catch (_) {}
+      }
+      blobUrls.clear();
+      cachedSet.clear();
+      if ('caches' in window) {
+        await caches.delete(CACHE_NAME);
+      }
+    };
+
+    window.discePlayAudioAfterInstall = () => {
+      audioErrLabel = '';
+      playTrack(trackIdx, false, true);
+    };
+
+    async function setPlaying(next) {
       if (next) {
+        const installed = await isAudioPackInstalled();
+        if (!installed) {
+          await openLangPackModal({ target: 'audio' });
+          return;
+        }
+        audioErrLabel = '';
         playTrack(trackIdx, false, true);
       } else {
         playReqId++;
         playing = false;
         loading = false;
+        audioErrLabel = '';
         fadeOutDecks(260);
         syncLofiUI();
       }
@@ -9195,9 +9424,71 @@
 
     window.disceSyncAudioSettings();
     syncLofiUI();
-    // Kick off background audio prefetch shortly after startup (synced pick first)
-    setTimeout(schedulePrefetch, 1500);
   })();
+
+  async function buildAudioPackRow() {
+    if (typeof window.disceAudioPackInstalled !== 'function') return null;
+    const installed = await window.disceAudioPackInstalled();
+    const row = document.createElement('div');
+    row.className = 'pack-row';
+    row.innerHTML = `
+      <div class="pack-row-top">
+        <div><span class="pack-name">Focus Audio (Lo-Fi)</span><span class="pack-size">~31 MB · 10 CC0 tracks</span></div>
+        <div class="pack-actions">
+          ${installed
+            ? `<span class="pack-badge">Cached ✓</span><button type="button" class="term-btn" id="audioPackRemoveBtn">Remove</button>`
+            : `<button type="button" class="mini-ide-btn" id="audioPackDlBtn">Download</button>`}
+        </div>
+      </div>
+      <div class="pack-prog-wrap hidden" id="packProgWrap-audio"><div class="pack-prog-bar" id="packProgBar-audio"></div></div>
+      <div class="pack-prog-lbl hidden" id="packProgLbl-audio"></div>
+    `;
+    const dlBtn = row.querySelector('#audioPackDlBtn');
+    if (dlBtn) {
+      dlBtn.onclick = async () => {
+        dlBtn.disabled = true;
+        dlBtn.textContent = 'Downloading...';
+        const wrap = row.querySelector('#packProgWrap-audio');
+        const bar = row.querySelector('#packProgBar-audio');
+        const lbl = row.querySelector('#packProgLbl-audio');
+        wrap.classList.remove('hidden');
+        lbl.classList.remove('hidden');
+        try {
+          await window.disceDownloadAudioPack(p => {
+            bar.style.width = `${p.pct}%`;
+            lbl.textContent = `${p.pct}% · ${p.done}/${p.total} (${p.file})`;
+          });
+          const req = pendingPackSwitch && pendingPackSwitch.target === 'audio' ? pendingPackSwitch : null;
+          if (req) pendingPackSwitch = null;
+          await renderLangPackList();
+          if (req) {
+            $('backupModal').classList.add('hidden');
+            if (typeof window.discePlayAudioAfterInstall === 'function') window.discePlayAudioAfterInstall();
+          }
+        } catch (err) {
+          dlBtn.disabled = false;
+          dlBtn.textContent = 'Retry';
+          lbl.textContent = `Download failed: ${err && err.message ? err.message : err}`;
+        }
+      };
+    }
+    const remBtn = row.querySelector('#audioPackRemoveBtn');
+    if (remBtn) {
+      remBtn.onclick = async () => {
+        remBtn.disabled = true;
+        try {
+          await window.disceRemoveAudioPack();
+          await renderLangPackList();
+        } catch (err) {
+          remBtn.disabled = false;
+          const lbl = row.querySelector('#packProgLbl-audio');
+          lbl.classList.remove('hidden');
+          lbl.textContent = `Remove failed: ${err && err.message ? err.message : err}`;
+        }
+      };
+    }
+    return row;
+  }
 
   (() => {
     const hubScreen = $('sheetsHubScreen');
@@ -9860,6 +10151,16 @@
         setTimeout(run, 1200);
       }
     };
+
+    // Local dev bypass: skip sign-in strictly on localhost/127.0.0.1 with cloud sync OFF.
+    const isLocalTest = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    if (!cloudSignedIn && isLocalTest) {
+      cloudSignedIn = false;
+      await applyRouteFromHash();
+      await refreshCloudUI();
+      scheduleWarmup();
+      return;
+    }
 
     // Mandatory authentication: no guest mode.
     if (!cloudSignedIn) {

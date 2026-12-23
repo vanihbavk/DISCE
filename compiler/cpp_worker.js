@@ -122,8 +122,30 @@ function remapCompilerLog(log, offset, fileName) {
   });
 }
 
+const C_FREE_PREAMBLE = [
+  '#include <stdio.h>',
+  '__attribute__((constructor)) static void _disce_unbuf(void) { setvbuf(stdout, NULL, _IONBF, 0); setvbuf(stderr, NULL, _IONBF, 0); }',
+  '',
+].join('\n');
+const CPP_FREE_PREAMBLE = [
+  '#include <cstdio>',
+  '#include <iostream>',
+  '__attribute__((constructor)) static void _disce_unbuf(void) { std::setvbuf(stdout, NULL, _IONBF, 0); std::setvbuf(stderr, NULL, _IONBF, 0); std::cout << std::unitbuf; std::cerr << std::unitbuf; }',
+  '',
+].join('\n');
+const C_FREE_PREAMBLE_LINES = C_FREE_PREAMBLE.split('\n').length - 1;
+const CPP_FREE_PREAMBLE_LINES = CPP_FREE_PREAMBLE.split('\n').length - 1;
+
+function wrapFreestyleUnbuf(src, isC) {
+  const pre = isC ? C_FREE_PREAMBLE : CPP_FREE_PREAMBLE;
+  const offset = isC ? C_FREE_PREAMBLE_LINES : CPP_FREE_PREAMBLE_LINES;
+  return { src: pre + String(src || ''), offset };
+}
+
 function isCompileError(run) {
-  return (run.errors && run.errors.length > 0) || run.runMs === null;
+  if (run && Array.isArray(run.errors) && run.errors.length > 0) return true;
+  if (run && run.runMs === null && Boolean(run.stderr && String(run.stderr).trim())) return true;
+  return false;
 }
 
 self.onmessage = async (ev) => {
@@ -240,21 +262,29 @@ self.onmessage = async (ev) => {
     if (type === 'compileFreestyle') {
       const isC = Boolean(ev.data.isC ?? ev.data.c23);
       const compiler = await ensureCompiler(isC, '-O0');
-      const src = String(ev.data.code || '');
-      const run0 = await compiler.run(src, '');
+      const rawSrc = String(ev.data.code || '');
+      if (ev.data.deferCompile) {
+        cachedFreeSrc = { src: rawSrc, isC };
+        self.postMessage({ id, ok: true, res: { compiled: true, deferred: true, compiler_log: '' } });
+        return;
+      }
+      const wrapped = wrapFreestyleUnbuf(rawSrc, isC);
+      const run0 = await compiler.run(wrapped.src, '');
       if (isCompileError(run0)) {
         cachedFreeSrc = null;
+        const fileName = isC ? 'main.c' : 'main.cpp';
+        const rawLog = (run0.errors && run0.errors.join('\n')) || run0.stderr || 'Compilation failed.';
         self.postMessage({
           id,
           ok: true,
           res: {
             compiled: false,
-            compiler_log: (run0.errors && run0.errors.join('\n')) || run0.stderr || 'Compilation failed.',
+            compiler_log: remapCompilerLog(rawLog, wrapped.offset, fileName),
           },
         });
         return;
       }
-      cachedFreeSrc = { src, isC };
+      cachedFreeSrc = { src: rawSrc, isC };
       self.postMessage({ id, ok: true, res: { compiled: true, compiler_log: '' } });
       return;
     }
@@ -266,12 +296,15 @@ self.onmessage = async (ev) => {
       }
       const stdinStr = String(ev.data.stdinStr || '');
       const compiler = await ensureCompiler(cachedFreeSrc.isC, '-O0');
+      const fileName = cachedFreeSrc.isC ? 'main.c' : 'main.cpp';
+      const wrapped = wrapFreestyleUnbuf(cachedFreeSrc.src, cachedFreeSrc.isC);
       let run;
       if (ev.data.sab) {
         // Intercept WASI preview1 fd_read (fd 0) and fd_write (fd 1/2) ONLY for this live freestyle run.
         const liveStdin = createLiveStdin(ev.data.sab, id);
         const origInstantiate = WebAssembly.instantiate;
-        const dec = new TextDecoder('utf-8');
+        const decOut = new TextDecoder('utf-8');
+        const decErr = new TextDecoder('utf-8');
         let streamedOut = '';
         let streamedErr = '';
         WebAssembly.instantiate = async function (mod, imports) {
@@ -312,6 +345,7 @@ self.onmessage = async (ev) => {
                 if ((fd === 1 || fd === 2) && memRef) {
                   try {
                     const dv = new DataView(memRef.buffer);
+                    const dec = fd === 1 ? decOut : decErr;
                     let text = '';
                     for (let i = 0; i < iovsLen; i++) {
                       const ptr = dv.getUint32(iovsPtr + i * 8, true);
@@ -348,9 +382,28 @@ self.onmessage = async (ev) => {
           return result;
         };
         try {
-          run = await compiler.run(cachedFreeSrc.src, '');
+          run = await compiler.run(wrapped.src, '');
         } finally {
           WebAssembly.instantiate = origInstantiate;
+        }
+        if (isCompileError(run)) {
+          const rawLog = (run.errors && run.errors.join('\n')) || run.stderr || 'Compilation failed.';
+          const log = remapCompilerLog(rawLog, wrapped.offset, fileName);
+          self.postMessage({
+            id,
+            ok: true,
+            res: {
+              needs_input: false,
+              streamed: true,
+              compile_error: true,
+              compiler_log: log,
+              exit_code: 1,
+              elapsed_ms: 0,
+              stdout_str: '',
+              stderr_str: log.slice(0, MAX_STDERR),
+            },
+          });
+          return;
         }
         self.postMessage({
           id,
@@ -366,7 +419,25 @@ self.onmessage = async (ev) => {
         });
         return;
       }
-      run = await compiler.run(cachedFreeSrc.src, stdinStr);
+      run = await compiler.run(wrapped.src, stdinStr);
+      if (isCompileError(run)) {
+        const rawLog = (run.errors && run.errors.join('\n')) || run.stderr || 'Compilation failed.';
+        const log = remapCompilerLog(rawLog, wrapped.offset, fileName);
+        self.postMessage({
+          id,
+          ok: true,
+          res: {
+            needs_input: false,
+            compile_error: true,
+            compiler_log: log,
+            exit_code: 1,
+            elapsed_ms: 0,
+            stdout_str: '',
+            stderr_str: log.slice(0, MAX_STDERR),
+          },
+        });
+        return;
+      }
       self.postMessage({
         id,
         ok: true,
