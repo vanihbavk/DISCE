@@ -242,7 +242,9 @@ export async function onRequest(context) {
 
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '');
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const ip = request.headers.get('CF-Connecting-IP')
+    || (request.headers.get('X-Forwarded-For') || '').split(',')[0].trim()
+    || 'unknown';
 
   try {
     if (request.method === 'GET' && path === '/api/health') {
@@ -416,14 +418,17 @@ export async function onRequest(context) {
       if (parsed.error) return json(request, { ok: false, error: parsed.error }, parsed.status);
       const gz = parsed.data && typeof parsed.data.gz === 'string' ? parsed.data.gz : '';
       if (!gz) return json(request, { ok: false, error: 'Missing compressed progress payload.' }, 400);
-      if (!gz.startsWith('H4sI') || !/^[A-Za-z0-9+/=]+$/.test(gz)) {
+      if (!/^[A-Za-z0-9+/=]+$/.test(gz)) {
         return json(request, { ok: false, error: 'Invalid compressed progress format.' }, 400);
       }
-      // Validate gzip integrity and cap decompressed size (2 MB)
+      // Validate gzip magic bytes, integrity, and cap decompressed size (2 MB)
       try {
         const bin = atob(gz);
         const raw = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) raw[i] = bin.charCodeAt(i);
+        if (raw.length < 10 || raw[0] !== 0x1f || raw[1] !== 0x8b || raw[2] !== 0x08) {
+          return json(request, { ok: false, error: 'Invalid compressed progress format.' }, 400);
+        }
         const ds = new DecompressionStream('gzip');
         const writer = ds.writable.getWriter();
         const reader = ds.readable.getReader();
@@ -444,6 +449,44 @@ export async function onRequest(context) {
         return json(request, { ok: false, error: 'Corrupt gzip progress payload.' }, 400);
       }
 
+      const hasExpected = parsed.data && Object.prototype.hasOwnProperty.call(parsed.data, 'expectedUpdatedAt')
+        && parsed.data.expectedUpdatedAt !== null
+        && parsed.data.expectedUpdatedAt !== undefined;
+      let expectedUpdatedAt = null;
+      if (hasExpected) {
+        const expNum = Number(parsed.data.expectedUpdatedAt);
+        if (!Number.isFinite(expNum) || expNum < 0 || !Number.isInteger(expNum)) {
+          return json(request, { ok: false, error: 'Invalid expectedUpdatedAt value.' }, 400);
+        }
+        expectedUpdatedAt = expNum;
+      }
+
+      if (hasExpected) {
+        const candidateNow = Math.max(Date.now(), expectedUpdatedAt + 1);
+        const upd = await db.prepare(
+          'UPDATE users SET progress_json = ?, updated_at = ? WHERE id = ? AND updated_at = ?'
+        ).bind(gz, candidateNow, sess.userId, expectedUpdatedAt).run();
+        const changed = upd && upd.meta ? Number(upd.meta.changes || 0) : 0;
+        if (changed === 0) {
+          const latest = await db.prepare(
+            'SELECT progress_json, updated_at FROM users WHERE id = ?'
+          ).bind(sess.userId).first();
+          if (!latest) return json(request, { ok: false, error: 'Unauthorized' }, 401);
+          const latestGz = (typeof latest.progress_json === 'string' && latest.progress_json.length > 0)
+            ? latest.progress_json
+            : null;
+          return json(request, {
+            ok: false,
+            conflict: true,
+            error: 'Cloud progress is newer.',
+            gz: latestGz,
+            updatedAt: latest.updated_at || 0,
+          }, 409);
+        }
+        return json(request, { ok: true, lastSyncMs: candidateNow });
+      }
+
+      // Legacy fallback for cached clients that omit expectedUpdatedAt.
       const now = Date.now();
       await db.prepare('UPDATE users SET progress_json = ?, updated_at = ? WHERE id = ?')
         .bind(gz, now, sess.userId).run();

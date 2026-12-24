@@ -426,7 +426,13 @@ const JAVA_LINE_IN_HELPER = [
   '        }',
   '    }',
   '    public boolean hasNext() { return ensureToken(); }',
-  '    public boolean hasNextLine() { return !eof; }',
+  '    public boolean hasNextLine() {',
+  '        if (line != null && pos < line.length()) return true;',
+  '        if (eof) return false;',
+  '        line = readRawLine();',
+  '        pos = 0;',
+  '        return line != null;',
+  '    }',
   '    public String next() {',
   '        if (!ensureToken()) throw new java.util.NoSuchElementException();',
   '        int start = pos;',
@@ -518,7 +524,8 @@ function wrapJavaLiveStdin(source) {
     }
     cur = out + cur.slice(lastIdx);
     for (const vn of splitVars) {
-      const declRe = new RegExp(`\\b(?:java\\.util\\.)?Scanner\\s+(${vn})\\b`, 'g');
+      const escapedVn = vn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const declRe = new RegExp(`\\b(?:java\\.util\\.)?Scanner\\s+(${escapedVn})\\b`, 'g');
       stripped = stripCommentsAndStrings(cur);
       out = '';
       lastIdx = 0;

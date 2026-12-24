@@ -172,6 +172,7 @@ class _LiveStdin(io.TextIOBase):
 def _disce_exec_live(code_str, read_line_cb, read_all_cb, out_cb, err_cb):
     old_in, old_out, old_err = sys.stdin, sys.stdout, sys.stderr
     old_limit = sys.getrecursionlimit()
+    old_modules = set(sys.modules.keys())
     sys.setrecursionlimit(2000)
     sys.stdin = _LiveStdin(read_line_cb, read_all_cb)
     out_buf = _LiveStreamOut(out_cb, _MAX_STDOUT)
@@ -205,6 +206,9 @@ def _disce_exec_live(code_str, read_line_cb, read_all_cb, out_cb, err_cb):
     finally:
         sys.stdin, sys.stdout, sys.stderr = old_in, old_out, old_err
         sys.setrecursionlimit(old_limit)
+        for _mk in list(sys.modules.keys()):
+            if _mk not in old_modules:
+                sys.modules.pop(_mk, None)
     return [rc, out_buf.getvalue(), err_buf.getvalue(), False]
 
 def _disce_exec(code_str, stdin_str, interactive=False, eof=False):

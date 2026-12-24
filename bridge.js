@@ -401,6 +401,8 @@
     }
   }
 
+  const API_TIMEOUT_MS = 15000;
+
   async function apiFetch(path, opts = {}) {
     const headers = { ...(opts.headers || {}) };
     let sentToken = null;
@@ -413,12 +415,26 @@
     if (opts.body !== undefined && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json';
     }
-    const res = await fetch(path, {
-      method: opts.method || 'GET',
-      headers,
-      body: opts.body,
-      cache: 'no-store',
-    });
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, opts.timeoutMs || API_TIMEOUT_MS) : null;
+    let res;
+    try {
+      res = await fetch(path, {
+        method: opts.method || 'GET',
+        headers,
+        body: opts.body,
+        cache: 'no-store',
+        keepalive: Boolean(opts.keepalive),
+        ...(ctrl ? { signal: ctrl.signal } : {}),
+      });
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        throw new Error('Request timed out');
+      }
+      throw err;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
     let data = null;
     try { data = await res.json(); } catch (_) {}
     if (res.status === 401 && opts.auth) {
@@ -426,7 +442,10 @@
       throw new Error((data && data.error) || 'Session expired');
     }
     if (!res.ok) {
-      throw new Error((data && data.error) || `Request failed (${res.status})`);
+      const err = new Error((data && data.error) || `Request failed (${res.status})`);
+      err.status = res.status;
+      err.data = data;
+      throw err;
     }
     return data || {};
   }
@@ -544,45 +563,88 @@
     return new Response(stream).text();
   }
 
-  window.axiomCloudPull = async () => {
+  window.axiomCloudPullWithMeta = async () => {
     const sess = readSessionAuth();
-    if (!sess) return null;
+    if (!sess) return { data: null, updatedAt: 0 };
     const data = await apiFetch('/api/progress', { auth: true });
+    const updatedAt = Number(data.updatedAt || 0);
     const cur = readSessionAuth();
-    if (cur && cur.token === sess.token && data.updatedAt) {
-      cur.lastSyncMs = data.updatedAt;
+    if (cur && cur.token === sess.token && updatedAt) {
+      cur.lastSyncMs = updatedAt;
       writeSessionAuth(cur);
     }
-    if (!data.gz) return null;
+    if (!data.gz) return { data: null, updatedAt };
     try {
       const jsonText = await base64ToUngzip(data.gz);
       lastPushedJson = jsonText;
-      return JSON.parse(jsonText);
+      return { data: JSON.parse(jsonText), updatedAt };
     } catch (_) {
-      return null;
+      return { data: null, updatedAt };
     }
   };
 
-  window.axiomCloudPush = async (jsonStr) => {
+  window.axiomCloudPull = async () => {
+    const res = await window.axiomCloudPullWithMeta();
+    return res.data;
+  };
+
+  window.axiomCloudResetCache = () => {
+    lastPushedJson = null;
+  };
+
+  window.axiomCloudPush = async (jsonStr, opts = {}) => {
     const sess = readSessionAuth();
     if (!sess) return { ok: false, error: 'Not signed in' };
-    if (jsonStr === lastPushedJson) {
+    const hasExpected = opts && typeof opts.expectedUpdatedAt === 'number' && Number.isFinite(opts.expectedUpdatedAt);
+    if (!opts.force && jsonStr === lastPushedJson) {
       return { ok: true, lastSyncMs: sess.lastSyncMs || Date.now(), skipped: true };
     }
     const gz = await gzipToBase64(jsonStr);
-    const data = await apiFetch('/api/progress', {
-      method: 'PUT',
-      auth: true,
-      body: JSON.stringify({ gz }),
-    });
-    lastPushedJson = jsonStr;
-    const cur = readSessionAuth();
-    if (cur && cur.token === sess.token) {
-      cur.lastSyncMs = data.lastSyncMs || Date.now();
-      writeSessionAuth(cur);
-      return { ok: true, lastSyncMs: cur.lastSyncMs };
+    const payload = hasExpected
+      ? { gz, expectedUpdatedAt: Math.trunc(opts.expectedUpdatedAt) }
+      : { gz };
+    const bodyStr = JSON.stringify(payload);
+    const useKeepalive = Boolean(opts && opts.keepalive) && bodyStr.length <= 60000;
+    try {
+      const data = await apiFetch('/api/progress', {
+        method: 'PUT',
+        auth: true,
+        body: bodyStr,
+        keepalive: useKeepalive,
+      });
+      const cur = readSessionAuth();
+      if (cur && cur.token === sess.token) {
+        lastPushedJson = jsonStr;
+        cur.lastSyncMs = data.lastSyncMs || Date.now();
+        writeSessionAuth(cur);
+        return { ok: true, lastSyncMs: cur.lastSyncMs };
+      }
+      return { ok: false, error: 'Session changed during upload' };
+    } catch (err) {
+      if (err && err.status === 409) {
+        const d = err.data || {};
+        const updatedAt = Number(d.updatedAt || 0);
+        let remote = null;
+        if (typeof d.gz === 'string' && d.gz) {
+          try {
+            const remoteText = await base64ToUngzip(d.gz);
+            lastPushedJson = remoteText;
+            remote = JSON.parse(remoteText);
+          } catch (_) {
+            lastPushedJson = null;
+          }
+        } else {
+          lastPushedJson = null;
+        }
+        const cur = readSessionAuth();
+        if (cur && cur.token === sess.token && updatedAt) {
+          cur.lastSyncMs = updatedAt;
+          writeSessionAuth(cur);
+        }
+        return { ok: false, conflict: true, remote, updatedAt };
+      }
+      throw err;
     }
-    return { ok: false, error: 'Session changed during upload' };
   };
 
   // ---- Level & language pack data ----
@@ -626,6 +688,8 @@
   }
 
   const packDownloadControllers = new Map();
+
+  window.axiomIsPackDownloading = (langId) => packDownloadControllers.has(langId);
 
   window.axiomDownloadLangPack = async (langId, onProgress) => {
     const pack = LANG_PACKS[langId];
@@ -790,6 +854,10 @@
                 is_sample: i === 0,
                 stderr_str: `Time limit exceeded (${QUESTION_TEST_TIMEOUT_MS} ms).`,
               };
+            }
+            if (tleCount >= 2 && i + 1 < total) {
+              tleCount += total - (i + 1);
+              break;
             }
             if (i + 1 < total) {
               try {
