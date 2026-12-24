@@ -2261,6 +2261,84 @@
     min-height: 16px;
     line-height: 1.4;
   }
+  .auth-gate-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 16px 0 12px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+  }
+  .auth-gate-divider::before,
+  .auth-gate-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+  .auth-guest-btn {
+    width: 100%;
+    height: 40px;
+    padding: 0 18px;
+    border: 1px solid #3fb97a;
+    border-radius: 5px;
+    background: #2f9e64;
+    color: #f6f8f6;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: opacity 0.14s, transform 0.08s;
+  }
+  html[data-theme="light"] .auth-guest-btn {
+    background: #106b53;
+    border-color: #106b53;
+    color: #f6f3eb;
+  }
+  .auth-guest-btn:hover { opacity: 0.9; }
+  .auth-guest-btn:active { transform: translateY(1px); }
+  .auth-guest-sub {
+    margin-top: 7px;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--fg-muted);
+    letter-spacing: 0.02em;
+  }
+  .guest-pill-signup {
+    border: 1px solid var(--ide-green);
+    background: var(--ide-green);
+    color: #111311;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 3px 9px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: opacity 0.14s;
+  }
+  html[data-theme="light"] .guest-pill-signup { color: #f6f3eb; }
+  .guest-pill-signup:hover { opacity: 0.88; }
+  .level-card-lock {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--fg-muted);
+    font-size: 11px;
+    letter-spacing: 0.02em;
+  }
+  .level-card-lock svg {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+  }
   @media (max-width: 640px) {
     .auth-gate-card { padding: 26px 20px 22px; }
     .auth-input { font-size: 16px; }
@@ -3969,6 +4047,11 @@
         </button>
         <button type="button" class="auth-signout-btn" id="cloudSignOutBtn">Sign out</button>
       </div>
+      <div class="auth-user-pill hidden" id="guestUserPill">
+        <span class="auth-name">Guest</span>
+        <button type="button" class="guest-pill-signup" id="guestSignUpTopBtn">Sign Up</button>
+        <button type="button" class="auth-signout-btn" id="guestSignInTopBtn">Sign in</button>
+      </div>
     </div>
     <div class="topbar-right">
       <span class="storage-warn hidden" id="storageWarn" role="alert" aria-live="polite" title="Browser local storage is full">Storage Full</span>
@@ -4100,6 +4183,12 @@
       </div>
 
       <div class="auth-gate-error" id="gateError" role="alert" aria-live="polite"></div>
+
+      <div id="authGuestBlock">
+        <div class="auth-gate-divider"><span>or</span></div>
+        <button type="button" class="auth-guest-btn" id="guestModeBtn">Guest Mode</button>
+        <div class="auth-guest-sub">Browse Level -1 free &middot; No account needed</div>
+      </div>
     </div>
   </section>
 
@@ -4434,6 +4523,20 @@
     <div class="result-actions">
       <button type="button" class="back-link-btn" id="fsEndDrillBtn">End Drill</button>
       <button type="button" class="mini-ide-btn" id="fsResumeBtn">Resume Fullscreen</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="guestGateModal" role="dialog" aria-modal="true" aria-labelledby="guestGateTitle">
+  <div class="judge-modal" style="max-width:380px;">
+    <div class="prob-meta" id="guestGateTitle" style="margin:0;">SIGN UP REQUIRED</div>
+    <div class="judge-modal-sub" id="guestGateSub" style="letter-spacing:0.02em;line-height:1.55;">Level -1 is free in Guest Mode. Create a free account (no email needed) to unlock this feature and sync your progress.</div>
+    <div class="result-actions">
+      <button type="button" class="back-link-btn" id="guestGateCancelBtn">Not now</button>
+      <button type="button" class="guest-pill-signup" id="guestGateSignUpBtn" style="height:34px;padding:0 16px;font-size:11.5px;">Sign Up Free</button>
+    </div>
+    <div style="text-align:center;margin-top:8px;">
+      <button type="button" class="auth-gate-link" id="guestGateSignInBtn">Already have an account? Sign in</button>
     </div>
   </div>
 </div>
@@ -4881,6 +4984,7 @@
   }
 
   let cloudSignedIn = false;
+  let guestMode = false;
   let cloudSyncing = false;
   let cloudDirty = false;
   let localEditRev = 0;
@@ -4892,18 +4996,42 @@
   let syncBadgeTimer = null;
   let recoveryIsNewUser = false;
   const CLOUD_DIRTY_KEY = 'disce_cloud_dirty';
+  const GUEST_MODE_KEY = 'disce_guest_mode';
   const RESUME_PULL_THROTTLE_MS = 10000;
+
+  function isGuestOnly() {
+    return guestMode && !cloudSignedIn;
+  }
+
+  function setGuestMode(active) {
+    guestMode = Boolean(active);
+    try {
+      if (guestMode) sessionStorage.setItem(GUEST_MODE_KEY, '1');
+      else sessionStorage.removeItem(GUEST_MODE_KEY);
+    } catch (_) {}
+  }
+
+  function showGuestSignUpModal(featureName = 'this feature') {
+    const sub = $('guestGateSub');
+    if (sub) {
+      sub.textContent = `Level -1 is free in Guest Mode. Create a free account (no email needed) to unlock ${featureName} and sync your progress.`;
+    }
+    $('guestGateModal').classList.remove('hidden');
+  }
 
   function updateCloudPillLocal(statusOverride = null) {
     const userPill = $('cloudUserPill');
+    const guestPill = $('guestUserPill');
     const nameEl = $('cloudUserName');
     const syncBtn = $('cloudSyncNowBtn');
     const signOutBtn = $('cloudSignOutBtn');
     if (!userPill) return;
     if (!cloudSignedIn) {
       userPill.classList.add('hidden');
+      if (guestPill) guestPill.classList.toggle('hidden', !guestMode);
       return;
     }
+    if (guestPill) guestPill.classList.add('hidden');
     const displayName = cloudUsername || 'user';
     const syncNote = statusOverride || (cloudLastSyncMs ? `Synced ${formatSyncTime(cloudLastSyncMs)}` : 'Sync progress');
     userPill.classList.remove('hidden');
@@ -5265,7 +5393,7 @@
       if (!cloudSignedIn) {
         cloudUsername = '';
         cloudLastSyncMs = 0;
-        userPill.classList.add('hidden');
+        updateCloudPillLocal();
         return;
       }
       cloudUsername = st.username || cloudUsername || 'user';
@@ -7114,6 +7242,10 @@
 
   let pendingResetLevel = null;
   function openLevelResetModal(lvl) {
+    if (isGuestOnly()) {
+      showGuestSignUpModal('level progress & resets');
+      return;
+    }
     pendingResetLevel = lvl;
     const sub = $('levelResetSub');
     if (sub) {
@@ -7147,11 +7279,13 @@
   function renderLevels() {
     const grid = $('levelGrid');
     grid.innerHTML = '';
+    const guestLocked = isGuestOnly();
+    const lockSvg = '<svg width="12" height="12" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
     LEVELS.forEach(lvl => {
       const solvedArr = Array.isArray(state.solved[lvl.id]) ? state.solved[lvl.id] : [];
       const solvedCnt = solvedArr.filter(Boolean).length;
       const pb = getLevelBestMs(lvl.id, state.lang);
-      const hasPb = typeof pb === 'number' && pb >= 0;
+      const hasPb = !guestLocked && typeof pb === 'number' && pb >= 0;
       const targetMs = (lvl.target_minutes || 0) * 60000;
       const underTarget = hasPb && targetMs > 0 && pb <= targetMs;
       const langBadge = langShortBadge(state.lang);
@@ -7159,22 +7293,25 @@
       card.className = 'level-card';
       card.innerHTML = `
         <button type="button" class="level-card-main">
-          <div class="level-card-top" style="padding-right:30px;">
+          <div class="level-card-top"${guestLocked ? '' : ' style="padding-right:30px;"'}>
             <span class="level-card-code">${escapeHtml(lvl.code)}</span>
-            <span class="level-card-prog">${solvedCnt} / ${lvl.count} solved</span>
+            <span class="level-card-prog">${guestLocked ? `<span class="level-card-lock">${lockSvg}<span>${lvl.count} problems</span></span>` : `${solvedCnt} / ${lvl.count} solved`}</span>
           </div>
           <div class="level-card-title">${escapeHtml(lvl.title)}</div>
           ${hasPb ? `<div class="level-card-footer"><span></span><span class="level-card-best${underTarget ? ' under' : ''}">Best (${escapeHtml(langBadge)}): ${escapeHtml(formatCompactTime(pb))}${underTarget ? ' ✓' : ''}</span></div>` : ''}
         </button>
-        <button type="button" class="level-reset-btn level-card-reset" title="Master Reset ${escapeHtml(lvl.code)}" aria-label="Master Reset ${escapeHtml(lvl.code)}">
+        ${guestLocked ? '' : `<button type="button" class="level-reset-btn level-card-reset" title="Master Reset ${escapeHtml(lvl.code)}" aria-label="Master Reset ${escapeHtml(lvl.code)}">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-        </button>
+        </button>`}
       `;
       card.querySelector('.level-card-main').onclick = () => openLevel(lvl);
-      card.querySelector('.level-reset-btn').onclick = (e) => {
-        e.stopPropagation();
-        openLevelResetModal(lvl);
-      };
+      const resetBtn = card.querySelector('.level-reset-btn');
+      if (resetBtn) {
+        resetBtn.onclick = (e) => {
+          e.stopPropagation();
+          openLevelResetModal(lvl);
+        };
+      }
       grid.appendChild(card);
     });
   }
@@ -7224,6 +7361,11 @@
         showLevels();
         return;
       }
+      if (isGuestOnly()) {
+        showLevels();
+        showGuestSignUpModal(`${lvl.code} (${lvl.title})`);
+        return;
+      }
       if (state.levelId !== lvlId || !state.questions.length) {
         const qs = await window.axiomLoadLevel(lvlId);
         state.levelId = lvlId;
@@ -7249,10 +7391,15 @@
   }
 
   window.addEventListener('hashchange', () => {
-    const isLocalTest = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-    if (!cloudSignedIn && !isLocalTest) {
-      showAuthGate('login');
-      return;
+    const isLocalTest = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') && !new URLSearchParams(location.search).has('auth');
+    if (!cloudSignedIn && !guestMode && !isLocalTest) {
+      if (/^#\/?l-1(?:\/|$)/i.test(location.hash || '')) {
+        setGuestMode(true);
+        updateCloudPillLocal();
+      } else {
+        showAuthGate('login');
+        return;
+      }
     }
     if (!isApplyingRoute && state.mode !== 'drill') applyRouteFromHash();
   });
@@ -7282,6 +7429,8 @@
     $('authRegisterForm').classList.toggle('hidden', !isReg);
     $('authRecoverForm').classList.toggle('hidden', !isRec);
     $('authRecoveryShow').classList.toggle('hidden', !isShow);
+    const guestBlock = $('authGuestBlock');
+    if (guestBlock) guestBlock.classList.toggle('hidden', isRec || isShow);
   }
 
   function showAuthGate(mode = 'login', errMsg = '') {
@@ -7297,6 +7446,7 @@
     workspace.classList.add('hidden');
     resultScreen.classList.add('hidden');
     miniIdeModal.classList.add('hidden');
+    $('guestGateModal').classList.add('hidden');
     authGateScreen.classList.remove('hidden');
   }
 
@@ -7323,7 +7473,9 @@
 
   async function enterAfterAuth(isNewUser = false) {
     cloudSignedIn = true;
+    setGuestMode(false);
     cloudBaseUpdatedAt = null;
+    $('guestGateModal').classList.add('hidden');
     authGateScreen.classList.add('hidden');
     topbar.classList.remove('hidden');
     if (isNewUser) {
@@ -7351,6 +7503,7 @@
     $('fsWarnModal').classList.add('hidden');
     $('resetConfirmModal').classList.add('hidden');
     $('drillPickerModal').classList.add('hidden');
+    $('guestGateModal').classList.add('hidden');
     $('sheetsHubScreen').classList.add('hidden');
     $('sheetsReaderScreen').classList.add('hidden');
     $('bsGlobalBar').classList.add('hidden');
@@ -7371,11 +7524,16 @@
     $('levelsBtn').classList.add('hidden');
     $('levelTag').textContent = '';
     $('levelTag').classList.add('hidden');
+    updateCloudPillLocal();
     renderLevels();
     syncHash(false);
   }
 
   async function openLevel(lvl) {
+    if (isGuestOnly()) {
+      showGuestSignUpModal(`${lvl.code} (${lvl.title})`);
+      return;
+    }
     $('levelError').textContent = `Loading ${lvl.code}...`;
     try {
       const qs = await window.axiomLoadLevel(lvl.id);
@@ -7630,6 +7788,10 @@
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
+      if (!$('guestGateModal').classList.contains('hidden')) {
+        $('guestGateModal').classList.add('hidden');
+        return;
+      }
       if (!$('termModal').classList.contains('hidden')) {
         closeTerminal();
         return;
@@ -8584,6 +8746,10 @@
   $('shortcutsCloseBtn').onclick = () => $('shortcutsModal').classList.add('hidden');
   $('shortcutsModal').onclick = e => { if (e.target === $('shortcutsModal')) $('shortcutsModal').classList.add('hidden'); };
   $('backupBtn').onclick = () => {
+    if (isGuestOnly()) {
+      showGuestSignUpModal('offline language runtimes');
+      return;
+    }
     if (!$('backupModal').classList.contains('hidden')) {
       pendingPackSwitch = null;
       $('backupModal').classList.add('hidden');
@@ -8598,6 +8764,24 @@
   $('authTabRegister').onclick = () => setAuthGateMode('register');
   $('openRecoverBtn').onclick = () => setAuthGateMode('recover');
   $('backToLoginBtn').onclick = () => setAuthGateMode('login');
+
+  $('guestModeBtn').onclick = () => {
+    setGuestMode(true);
+    updateCloudPillLocal();
+    showLevels();
+  };
+  $('guestSignUpTopBtn').onclick = () => showAuthGate('register');
+  $('guestSignInTopBtn').onclick = () => showAuthGate('login');
+  $('guestGateCancelBtn').onclick = () => $('guestGateModal').classList.add('hidden');
+  $('guestGateModal').onclick = e => { if (e.target === $('guestGateModal')) $('guestGateModal').classList.add('hidden'); };
+  $('guestGateSignUpBtn').onclick = () => {
+    $('guestGateModal').classList.add('hidden');
+    showAuthGate('register');
+  };
+  $('guestGateSignInBtn').onclick = () => {
+    $('guestGateModal').classList.add('hidden');
+    showAuthGate('login');
+  };
 
   $('regUsername').oninput = () => {
     const val = $('regUsername').value.trim();
@@ -8760,6 +8944,10 @@
     };
   });
   function openDrillPicker() {
+    if (isGuestOnly()) {
+      showGuestSignUpModal('Timed Drill mode');
+      return;
+    }
     if (state.mode === 'drill') return;
     $('drillPickerError').textContent = '';
     const grid = $('drillPickerGrid');
@@ -8951,6 +9139,10 @@
   });
 
   $('miniIdeBtn').onclick = () => {
+    if (isGuestOnly()) {
+      showGuestSignUpModal('the Scratchpad');
+      return;
+    }
     if (state.mode === 'drill') return;
     miniInput.value = getMiniBufferFor(state.miniLang);
     miniInputLoaded = true;
@@ -9156,6 +9348,10 @@
   }
 
   async function openAndRunInScratchpad(lang, rawCode) {
+    if (isGuestOnly()) {
+      showGuestSignUpModal('the interactive Scratchpad');
+      return;
+    }
     if (state.mode === 'drill') return;
     const norm = normalizeCodeLang(lang);
     if (!norm) return;
@@ -10087,6 +10283,7 @@
       $('fsWarnModal').classList.add('hidden');
       $('resetConfirmModal').classList.add('hidden');
       $('drillPickerModal').classList.add('hidden');
+      $('guestGateModal').classList.add('hidden');
       miniIdeModal.classList.add('hidden');
       levelScreen.classList.add('hidden');
       workspace.classList.add('hidden');
@@ -10463,23 +10660,35 @@
       }
     };
 
-    // Local dev bypass: skip sign-in strictly on localhost/127.0.0.1 with cloud sync OFF.
-    const isLocalTest = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    // Local dev bypass: skip sign-in strictly on localhost/127.0.0.1 (unless ?auth=1 is passed).
+    const isLocalTest = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') && !new URLSearchParams(location.search).has('auth');
     if (!cloudSignedIn && isLocalTest) {
       cloudSignedIn = false;
+      setGuestMode(false);
       await applyRouteFromHash();
       await refreshCloudUI();
       scheduleWarmup();
       return;
     }
 
-    // Mandatory authentication: no guest mode.
+    // Unauthenticated visitor: allow Guest Mode (Level -1 free) if resumed or opening a Level -1 link; otherwise show auth gate with Guest Mode button.
     if (!cloudSignedIn) {
+      let resumeGuest = false;
+      try { resumeGuest = sessionStorage.getItem(GUEST_MODE_KEY) === '1'; } catch (_) {}
+      const isLevelMinus1Hash = /^#\/?l-1(?:\/|$)/i.test(location.hash || '');
+      if (resumeGuest || isLevelMinus1Hash) {
+        setGuestMode(true);
+        await applyRouteFromHash();
+        updateCloudPillLocal();
+        scheduleWarmup();
+        return;
+      }
       showAuthGate('login');
       scheduleWarmup();
       return;
     }
 
+    setGuestMode(false);
     await applyRouteFromHash();
     await refreshCloudUI();
     pullCloudOnBoot();
@@ -10493,6 +10702,8 @@
   const show = () => {
     try {
       if (localStorage.getItem(KEY) === '1') return;
+      const gate = document.getElementById('authGateScreen');
+      if (gate && !gate.classList.contains('hidden')) return;
       const modal = document.getElementById('whatsNewModal');
       const btn = document.getElementById('whatsNewCloseBtn');
       if (!modal || !btn) return;
