@@ -3785,38 +3785,6 @@
     color: var(--fg-muted);
     letter-spacing: 0.06em;
   }
-  .whatsnew-modal {
-    align-items: stretch;
-    text-align: left;
-    width: min(440px, 92vw);
-    gap: 14px;
-  }
-  .whatsnew-list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    font-family: var(--font-mono);
-    font-size: 12.5px;
-    line-height: 1.55;
-    color: var(--fg);
-  }
-  .whatsnew-list li { padding-left: 14px; position: relative; }
-  .whatsnew-list li::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 0.62em;
-    width: 5px;
-    height: 5px;
-    border-radius: 999px;
-    background: var(--ide-green);
-  }
-  .whatsnew-list a { color: var(--ide-green); text-decoration: none; font-weight: 700; }
-  .whatsnew-list a:hover { text-decoration: underline; }
-  .whatsnew-actions { display: flex; justify-content: flex-end; }
 
   .mini-modal {
     position: relative;
@@ -4498,20 +4466,6 @@
     <div class="result-actions">
       <button type="button" class="back-link-btn" id="levelResetCancelBtn">Cancel</button>
       <button type="button" class="mini-ide-btn" id="levelResetConfirmBtn" style="border-color:color-mix(in srgb,var(--err) 55%,var(--border));color:var(--err);">Reset Everything</button>
-    </div>
-  </div>
-</div>
-
-<div class="modal-backdrop hidden" id="whatsNewModal" role="dialog" aria-modal="true" aria-labelledby="whatsNewTitle" style="z-index:300;">
-  <div class="judge-modal whatsnew-modal">
-    <div class="prob-meta" id="whatsNewTitle" style="margin:0;">WHAT'S NEW</div>
-    <ul class="whatsnew-list">
-      <li><strong>Scratchpad now supports input for every language.</strong> Run C, C++, Java, Python or JavaScript and type your input right in the terminal, just like a real console.</li>
-      <li><strong>Focus music added.</strong> Open the headphones menu in the top bar to pick a lo-fi track, set the volume, and choose autoplay or loop.</li>
-      <li>Found a bug or have an idea? Email <a href="mailto:vanihbavk@gmail.com">vanihbavk@gmail.com</a>.</li>
-    </ul>
-    <div class="whatsnew-actions">
-      <button type="button" class="mini-ide-btn" id="whatsNewCloseBtn">Got it</button>
     </div>
   </div>
 </div>
@@ -10694,36 +10648,6 @@
     pullCloudOnBoot();
     scheduleWarmup();
   })();
-})();
-</script>
-<script>
-(() => {
-  const KEY = 'disce_whatsnew_v1';
-  const show = () => {
-    try {
-      if (localStorage.getItem(KEY) === '1') return;
-      const gate = document.getElementById('authGateScreen');
-      if (gate && !gate.classList.contains('hidden')) return;
-      const modal = document.getElementById('whatsNewModal');
-      const btn = document.getElementById('whatsNewCloseBtn');
-      if (!modal || !btn) return;
-      let pressedOnBackdrop = false;
-      const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-      const close = () => {
-        modal.classList.add('hidden');
-        document.removeEventListener('keydown', onKey, true);
-        try { localStorage.setItem(KEY, '1'); } catch (_) {}
-      };
-      btn.onclick = close;
-      modal.onpointerdown = (e) => { pressedOnBackdrop = (e.target === modal); };
-      modal.onclick = (e) => { if (pressedOnBackdrop && e.target === modal) close(); pressedOnBackdrop = false; };
-      document.addEventListener('keydown', onKey, true);
-      modal.classList.remove('hidden');
-      btn.focus();
-    } catch (_) {}
-  };
-  if (document.readyState === 'complete') setTimeout(show, 700);
-  else window.addEventListener('load', () => setTimeout(show, 700));
 })();
 </script>
 <script>
