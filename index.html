@@ -2856,6 +2856,16 @@
     position: relative;
     width: min(460px, 100%);
   }
+  .bs-stats-pill {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--fg-muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .bs-stats-pill.hidden { display: none; }
   .bs-opt-toggle {
     background: transparent;
     border: none;
@@ -4377,6 +4387,7 @@
   </section>
 
   <div class="bs-global-bar hidden" id="bsGlobalBar">
+    <div class="bs-stats-pill hidden" id="bsStatsPill" aria-live="polite"></div>
     <div class="bs-search-box">
       <input type="text" class="bs-search-input" id="bsGlobalSearch" placeholder="Search..." autocomplete="off" aria-label="Search Level -1">
       <div class="bs-search-drop hidden" id="bsSearchDrop"></div>
@@ -10191,12 +10202,14 @@
     const langFilterEl = $('bsLangFilter');
     const hideOptGlobalBtn = $('bsHideOptGlobal');
     const hideOptSideBtn = $('bsHideOptSide');
+    const statsPillEl = $('bsStatsPill');
     const listEl = $('bsList');
     const readerEl = $('bsReader');
 
     let sections = null;
     let topics = null;
     let sheets = null;
+    let bsStats = { allSheets: 0, allWords: 0, coreSheets: 0, coreWords: 0 };
     let topicMap = new Map();
     let searchIndex = [];
     let activeTopicId = null;
@@ -10444,6 +10457,15 @@
       const showGlobal = !inReader || (!sideOpen && hasOpt);
       if (hideOptSideBtn) hideOptSideBtn.classList.toggle('hidden', !showSide);
       if (hideOptGlobalBtn) hideOptGlobalBtn.classList.toggle('hidden', !showGlobal);
+      if (statsPillEl) {
+        const showStats = !inReader && bsStats.allSheets > 0;
+        statsPillEl.classList.toggle('hidden', !showStats);
+        if (showStats) {
+          const sCount = hideOptional ? bsStats.coreSheets : bsStats.allSheets;
+          const wCount = hideOptional ? bsStats.coreWords : bsStats.allWords;
+          statsPillEl.textContent = `${sCount} sheets · ${wCount.toLocaleString()} words`;
+        }
+      }
     }
 
     function toggleHideOptional() {
@@ -10736,6 +10758,18 @@
           topics = Array.isArray(data && data.topics) ? data.topics : [];
           sheets = Array.isArray(data && data.sheets) ? data.sheets : [];
           topicMap = new Map(topics.map(t => [t.id, t]));
+          let allWords = 0, coreSheets = 0, coreWords = 0;
+          for (const s of sheets) {
+            const clean = String(s.body || '').replace(/<svg[\s\S]*?<\/svg>/gi, ' ');
+            const wc = (clean.match(/\b\w+\b/g) || []).length;
+            allWords += wc;
+            if (!s.optional) {
+              coreSheets++;
+              coreWords += wc;
+            }
+          }
+          bsStats = { allSheets: sheets.length, allWords, coreSheets, coreWords };
+          syncHideOptionalUI();
           searchIndex = sheets.map(s => {
             const tObj = topicMap.get(s.topic);
             const tTitle = tObj ? tObj.title : s.topic;
