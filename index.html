@@ -2920,6 +2920,122 @@
   html[data-theme="light"] .bs-opt-toggle.active .bs-opt-knob {
     background: var(--ide-green);
   }
+  .bs-langs-wrap {
+    position: relative;
+    flex-shrink: 0;
+  }
+  .bs-langs-wrap.hidden { display: none; }
+  .bs-langs-btn {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 5px 9px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--fg-muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    user-select: none;
+    transition: color 0.14s, border-color 0.14s, background 0.14s;
+  }
+  .bs-langs-btn:hover { color: var(--fg); border-color: var(--border-strong, var(--fg-muted)); }
+  .bs-langs-btn.active {
+    color: #48c98a;
+    border-color: rgba(72, 201, 138, 0.55);
+    background: rgba(72, 201, 138, 0.08);
+  }
+  html[data-theme="light"] .bs-langs-btn.active {
+    color: var(--ide-green);
+    border-color: rgba(16, 107, 83, 0.5);
+    background: rgba(16, 107, 83, 0.08);
+  }
+  .bs-langs-pop {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 176px;
+    background: var(--bg);
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: 5px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.36);
+    padding: 6px;
+    z-index: 80;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .bs-langs-pop.hidden { display: none; }
+  .bs-lang-opt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    padding: 6px 8px;
+    color: var(--fg);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.12s;
+  }
+  .bs-lang-opt:hover { background: var(--bg-subtle); }
+  .bs-lang-opt.off { color: var(--fg-muted); }
+  .bs-lang-check {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    border: 1px solid var(--border-strong, var(--border));
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    line-height: 1;
+    color: transparent;
+    flex-shrink: 0;
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+  }
+  .bs-lang-opt:not(.off) .bs-lang-check {
+    background: rgba(72, 201, 138, 0.18);
+    border-color: #48c98a;
+    color: #48c98a;
+  }
+  html[data-theme="light"] .bs-lang-opt:not(.off) .bs-lang-check {
+    background: rgba(16, 107, 83, 0.14);
+    border-color: var(--ide-green);
+    color: var(--ide-green);
+  }
+  .bs-langs-foot {
+    margin-top: 4px;
+    padding-top: 5px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  .bs-langs-foot-btn {
+    background: transparent;
+    border: none;
+    color: var(--fg-muted);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 3px 6px;
+    cursor: pointer;
+    border-radius: 3px;
+  }
+  .bs-langs-foot-btn:hover { color: var(--fg); background: var(--bg-subtle); }
   .bs-search-input {
     width: 100%;
     background: var(--bg-subtle);
@@ -4431,6 +4547,13 @@
       <span>Hide Optional</span>
       <span class="bs-opt-track" aria-hidden="true"><span class="bs-opt-knob"></span></span>
     </button>
+    <div class="bs-langs-wrap hidden" id="bsLangsWrap">
+      <button type="button" class="bs-langs-btn" id="bsLangsBtn" aria-haspopup="true" aria-expanded="false" title="Select which programming languages to show across Level -1">
+        <span id="bsLangsBtnLabel">Select Languages</span>
+        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <div class="bs-langs-pop hidden" id="bsLangsPop" role="menu"></div>
+    </div>
   </div>
 
   <section class="level-screen hidden" id="sheetsHubScreen">
@@ -4877,6 +5000,7 @@
     bestTimes: {},
     qTimes: {},
     readSheets: {},
+    selectedLangs: ['c', 'cpp', 'java', 'py', 'js'],
     drillHistory: {},
     miniBufferC: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    \n    return 0;\n}\n",
     miniBufferJs: "",
@@ -5088,9 +5212,24 @@
     }
   }
   const MAX_DRILL_HISTORY = 30;
-  const CORE_SHEETS_TOTAL = 238;
-  const OPT_SHEETS_TOTAL = 166;
+  const CORE_SHEETS_TOTAL = 237;
+  const OPT_SHEETS_TOTAL = 167;
   const VALID_LANGS = new Set(['c', 'js', 'cpp', 'java', 'python']);
+  const ALL_BS_LANGS = ['c', 'cpp', 'java', 'py', 'js'];
+  const VALID_BS_LANGS = new Set(ALL_BS_LANGS);
+  function sanitizeSelectedLangs(raw) {
+    if (!Array.isArray(raw)) return [...ALL_BS_LANGS];
+    const seen = new Set();
+    const out = [];
+    for (const v of raw) {
+      const k = String(v || '').toLowerCase() === 'python' ? 'py' : String(v || '').toLowerCase();
+      if (VALID_BS_LANGS.has(k) && !seen.has(k)) {
+        seen.add(k);
+        out.push(k);
+      }
+    }
+    return out;
+  }
   function sanitizeObjectMap(obj) {
     const out = {};
     if (!isPlainObj(obj)) return out;
@@ -5145,6 +5284,7 @@
       bestTimes: state.bestTimes,
       qTimes: state.qTimes,
       readSheets: state.readSheets,
+      selectedLangs: state.selectedLangs,
       drillHistory: state.drillHistory,
       buffers: state.buffers,
       miniBufferC: state.miniBufferC,
@@ -5204,6 +5344,7 @@
       bestTimes: state.bestTimes,
       qTimes: state.qTimes,
       readSheets: state.readSheets,
+      selectedLangs: state.selectedLangs,
       drillHistory: state.drillHistory,
       buffers: buildCompactBuffers(),
       settings: {
@@ -5485,6 +5626,7 @@
     if (isPlainObj(saved.bestTimes)) state.bestTimes = sanitizeObjectMap(saved.bestTimes);
     if (isPlainObj(saved.qTimes)) state.qTimes = sanitizeObjectMap(saved.qTimes);
     if (isPlainObj(saved.readSheets)) state.readSheets = sanitizeReadSheets(saved.readSheets);
+    if (Array.isArray(saved.selectedLangs)) state.selectedLangs = sanitizeSelectedLangs(saved.selectedLangs);
     if (isPlainObj(saved.drillHistory)) state.drillHistory = sanitizeDrillHistory(saved.drillHistory);
     if (isPlainObj(saved.buffers)) state.buffers = sanitizeObjectMap(saved.buffers);
     for (const key of ['miniBufferC', 'miniBufferJs', 'miniBufferCpp', 'miniBufferJava', 'miniBufferPy']) {
@@ -5602,6 +5744,10 @@
         if (!state.readSheets[sid]) state.readSheets[sid] = rRead[sid];
       }
     }
+    if (Array.isArray(remote.selectedLangs)) {
+      const localIsAll = !Array.isArray(state.selectedLangs) || state.selectedLangs.length === ALL_BS_LANGS.length;
+      if (localIsAll) state.selectedLangs = sanitizeSelectedLangs(remote.selectedLangs);
+    }
     if (isPlainObj(remote.drillHistory)) {
       const rHist = sanitizeDrillHistory(remote.drillHistory);
       for (const lvlId of Object.keys(rHist)) {
@@ -5674,6 +5820,7 @@
     state.bestTimes = isPlainObj(remote.bestTimes) ? sanitizeObjectMap(remote.bestTimes) : {};
     state.qTimes = isPlainObj(remote.qTimes) ? sanitizeObjectMap(remote.qTimes) : {};
     state.readSheets = isPlainObj(remote.readSheets) ? sanitizeReadSheets(remote.readSheets) : {};
+    state.selectedLangs = Array.isArray(remote.selectedLangs) ? sanitizeSelectedLangs(remote.selectedLangs) : [...ALL_BS_LANGS];
     state.drillHistory = isPlainObj(remote.drillHistory) ? sanitizeDrillHistory(remote.drillHistory) : {};
     state.buffers = isPlainObj(remote.buffers) ? sanitizeObjectMap(remote.buffers) : {};
     if (isPlainObj(remote.settings)) {
@@ -5701,6 +5848,7 @@
       renderSidebar();
     }
     if (state.mode === 'levels') renderLevels();
+    if (typeof window.syncBsLangsUI === 'function') window.syncBsLangsUI();
   }
 
   async function pullCloudRawWithMeta() {
@@ -7705,6 +7853,7 @@
     state.bestTimes = {};
     state.qTimes = {};
     state.readSheets = {};
+    state.selectedLangs = [...ALL_BS_LANGS];
     state.drillHistory = {};
     state.drillBuffers = { c: [], js: [], cpp: [], java: [], py: [] };
     state.drillOrder = [];
@@ -10248,6 +10397,10 @@
     const hideOptGlobalBtn = $('bsHideOptGlobal');
     const hideOptSideBtn = $('bsHideOptSide');
     const statsPillEl = $('bsStatsPill');
+    const langsWrap = $('bsLangsWrap');
+    const langsBtn = $('bsLangsBtn');
+    const langsBtnLabel = $('bsLangsBtnLabel');
+    const langsPop = $('bsLangsPop');
     const listEl = $('bsList');
     const readerEl = $('bsReader');
 
@@ -10480,14 +10633,92 @@
       return topicMap.get(tid) || null;
     }
 
+    const LANG_OPTIONS = [
+      { id: 'c', name: 'C' },
+      { id: 'cpp', name: 'C++' },
+      { id: 'java', name: 'Java' },
+      { id: 'py', name: 'Python' },
+      { id: 'js', name: 'JavaScript' },
+    ];
+
+    function getSelectedLangSet() {
+      const arr = Array.isArray(state.selectedLangs) ? state.selectedLangs : ALL_BS_LANGS;
+      return new Set(arr);
+    }
+
+    function sheetMatchesSelectedLangs(sh) {
+      const sel = getSelectedLangSet();
+      const l = (sh.lang || 'pseudo').toLowerCase();
+      if (!l || l === 'pseudo' || l === 'all') return true;
+      if (l === 'c/cpp') return sel.has('c') || sel.has('cpp');
+      const norm = l === 'python' ? 'py' : l;
+      if (!VALID_BS_LANGS.has(norm)) return true;
+      return sel.has(norm);
+    }
+
     function sheetsForTopic(tid, applyFilter = true) {
       const all = (sheets || []).filter(s => s.topic === tid);
       if (!applyFilter) return all;
-      return all.filter(s => (!hideOptional || !s.optional) && sheetMatchesLang(s, activeLang));
+      return all.filter(s => (!hideOptional || !s.optional) && sheetMatchesSelectedLangs(s) && sheetMatchesLang(s, activeLang));
+    }
+
+    function renderLangsPopover() {
+      if (!langsPop) return;
+      const sel = getSelectedLangSet();
+      const allSelected = sel.size === ALL_BS_LANGS.length;
+      if (langsBtn) langsBtn.classList.toggle('active', !allSelected);
+      if (langsBtnLabel) {
+        if (allSelected) langsBtnLabel.textContent = 'Select Languages';
+        else if (sel.size === 1) {
+          const only = LANG_OPTIONS.find(o => sel.has(o.id));
+          langsBtnLabel.textContent = only ? only.name : '1 Language';
+        } else {
+          langsBtnLabel.textContent = `${sel.size} Languages`;
+        }
+      }
+      langsPop.innerHTML =
+        LANG_OPTIONS.map(o => {
+          const on = sel.has(o.id);
+          return `<button type="button" class="bs-lang-opt${on ? '' : ' off'}" data-bs-lang="${o.id}" role="menuitemcheckbox" aria-checked="${on ? 'true' : 'false'}">` +
+            `<span>${o.name}</span>` +
+            `<span class="bs-lang-check" aria-hidden="true">${on ? '✓' : ''}</span>` +
+          `</button>`;
+        }).join('') +
+        `<div class="bs-langs-foot">` +
+          `<button type="button" class="bs-langs-foot-btn" data-bs-lang-all="1">Select All</button>` +
+          `<button type="button" class="bs-langs-foot-btn" data-bs-lang-none="1">Clear</button>` +
+        `</div>`;
+    }
+
+    function applySelectedLangsChange() {
+      scheduleSave();
+      renderLangsPopover();
+      syncHideOptionalUI();
+      if (!searchDrop.classList.contains('hidden') || (searchInput.value || '').trim()) {
+        updateGlobalSearch();
+      }
+      if (state.mode === 'sheets-read' && activeTopicId) {
+        renderLangFilter();
+        renderList();
+        const pool = sheetsForTopic(activeTopicId, true);
+        if (!pool.length) {
+          activeId = null;
+          readerEl.innerHTML = '<div class="bs-empty">No chapters match your current language / optional filters.</div>';
+        } else if (!pool.some(s => s.id === activeId)) {
+          selectSheet(pool[0].id, false);
+        }
+      }
     }
 
     function updateSectionProgressBars() {
       if (!hubGrid || !topics || !sheets) return;
+      const sel = getSelectedLangSet();
+      const cards = hubGrid.querySelectorAll('.bs-topic-card[data-topic-lang]');
+      for (const card of cards) {
+        const tl = (card.getAttribute('data-topic-lang') || '').toLowerCase();
+        const norm = tl === 'python' ? 'py' : tl;
+        card.classList.toggle('hidden', VALID_BS_LANGS.has(norm) && !sel.has(norm));
+      }
       const bars = hubGrid.querySelectorAll('.bs-sec-prog[data-sec]');
       for (const bar of bars) {
         const secName = bar.getAttribute('data-sec');
@@ -10498,6 +10729,7 @@
         for (const s of sheets) {
           if (!secTopicIds.has(s.topic)) continue;
           if (hideOptional && s.optional) continue;
+          if (!sheetMatchesSelectedLangs(s)) continue;
           total++;
           words += s._wc || 0;
           if (state.readSheets && state.readSheets[s.id]) read++;
@@ -10528,15 +10760,28 @@
       const showGlobal = !inReader || (!sideOpen && hasOpt);
       if (hideOptSideBtn) hideOptSideBtn.classList.toggle('hidden', !showSide);
       if (hideOptGlobalBtn) hideOptGlobalBtn.classList.toggle('hidden', !showGlobal);
+      if (langsWrap) {
+        langsWrap.classList.toggle('hidden', inReader);
+        if (inReader && langsPop) {
+          langsPop.classList.add('hidden');
+          if (langsBtn) langsBtn.setAttribute('aria-expanded', 'false');
+        }
+      }
       if (statsPillEl) {
-        const showStats = !inReader && bsStats.allSheets > 0;
+        const showStats = !inReader && Array.isArray(sheets) && sheets.length > 0;
         statsPillEl.classList.toggle('hidden', !showStats);
         if (showStats) {
-          const sCount = hideOptional ? bsStats.coreSheets : bsStats.allSheets;
-          const wCount = hideOptional ? bsStats.coreWords : bsStats.allWords;
+          let sCount = 0, wCount = 0;
+          for (const s of sheets) {
+            if (hideOptional && s.optional) continue;
+            if (!sheetMatchesSelectedLangs(s)) continue;
+            sCount++;
+            wCount += s._wc || 0;
+          }
           statsPillEl.textContent = `${sCount} sheets · ${wCount.toLocaleString()} words`;
         }
       }
+      renderLangsPopover();
       updateSectionProgressBars();
     }
 
@@ -10624,6 +10869,7 @@
           const card = document.createElement('button');
           card.type = 'button';
           card.className = 'bs-topic-card';
+          if (t.lang) card.setAttribute('data-topic-lang', t.lang);
           card.innerHTML = `<span class="bs-topic-title">${escapeHtml(t.title)}</span>`;
           card.onclick = () => {
             activeLang = 'all';
@@ -10640,14 +10886,18 @@
     function renderLangFilter() {
       const topic = topicById(activeTopicId);
       const allTopicSheets = sheetsForTopic(activeTopicId, false);
-      const hasLangSpecific = allTopicSheets.some(s => (s.lang || 'pseudo') !== 'pseudo');
-      if ((topic && topic.lang) || !hasLangSpecific) {
+      const sel = getSelectedLangSet();
+      const visibleFilters = LANG_FILTERS.filter(f => f.id === 'all' || sel.has(f.id));
+      const hasLangSpecific = allTopicSheets.some(s => (s.lang || 'pseudo') !== 'pseudo' && (s.lang || '') !== 'all');
+      if ((topic && topic.lang) || !hasLangSpecific || visibleFilters.length <= 2) {
+        if (activeLang !== 'all' && !sel.has(activeLang)) activeLang = 'all';
         langFilterEl.innerHTML = '';
         langFilterEl.classList.add('hidden');
         return;
       }
+      if (activeLang !== 'all' && !sel.has(activeLang)) activeLang = 'all';
       langFilterEl.classList.remove('hidden');
-      langFilterEl.innerHTML = LANG_FILTERS.map(f =>
+      langFilterEl.innerHTML = visibleFilters.map(f =>
         `<button type="button" class="bs-lf-btn${activeLang === f.id ? ' active' : ''}" data-lf="${f.id}">${f.lbl}</button>`
       ).join('');
       langFilterEl.querySelectorAll('.bs-lf-btn').forEach(btn => {
@@ -10807,6 +11057,7 @@
       const hits = [];
       for (const entry of searchIndex) {
         if (hideOptional && entry.sheet.optional) continue;
+        if (!sheetMatchesSelectedLangs(entry.sheet)) continue;
         if (entry.hay.includes(q)) {
           hits.push({ entry, score: entry.titleLower.includes(q) ? 0 : 1 });
         }
@@ -10831,7 +11082,7 @@
       if (topics && sheets) return;
       if (loading) return loading;
       _bsHtmlCache.clear();
-      loading = fetch('./data/sheets.json?v=202612252', { cache: 'no-cache' })
+      loading = fetch('./data/sheets.json?v=202612253', { cache: 'no-cache' })
         .then(r => {
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           return r.json();
@@ -10944,12 +11195,50 @@
     window.openBriefHub = openBriefHub;
     window.openBriefCategory = openBriefCategory;
     window.syncBsSidebarUI = syncBsSidebarUI;
+    window.syncBsLangsUI = () => {
+      renderLangsPopover();
+      syncHideOptionalUI();
+      if (state.mode === 'sheets-read' && activeTopicId) {
+        renderLangFilter();
+        renderList();
+      }
+    };
 
     $('homeSheetsBtn').onclick = () => openBriefHub(false);
     $('topSheetsBtn').onclick = () => openBriefHub(false);
     $('bsHubBackBtn').onclick = () => openBriefHub(false);
     if (hideOptGlobalBtn) hideOptGlobalBtn.onclick = toggleHideOptional;
     if (hideOptSideBtn) hideOptSideBtn.onclick = toggleHideOptional;
+    if (langsBtn && langsPop) {
+      langsBtn.onclick = e => {
+        e.stopPropagation();
+        const open = langsPop.classList.toggle('hidden');
+        langsBtn.setAttribute('aria-expanded', open ? 'false' : 'true');
+        if (!open) renderLangsPopover();
+      };
+      langsPop.addEventListener('click', e => {
+        const allBtn = e.target.closest('[data-bs-lang-all]');
+        if (allBtn) {
+          state.selectedLangs = [...ALL_BS_LANGS];
+          applySelectedLangsChange();
+          return;
+        }
+        const noneBtn = e.target.closest('[data-bs-lang-none]');
+        if (noneBtn) {
+          state.selectedLangs = [];
+          applySelectedLangsChange();
+          return;
+        }
+        const opt = e.target.closest('[data-bs-lang]');
+        if (!opt) return;
+        const langId = opt.getAttribute('data-bs-lang');
+        const cur = new Set(Array.isArray(state.selectedLangs) ? state.selectedLangs : ALL_BS_LANGS);
+        if (cur.has(langId)) cur.delete(langId);
+        else cur.add(langId);
+        state.selectedLangs = ALL_BS_LANGS.filter(k => cur.has(k));
+        applySelectedLangsChange();
+      });
+    }
     syncHideOptionalUI();
     const bsToggleSidebarBtn = $('bsToggleSidebarBtn');
     if (bsToggleSidebarBtn) bsToggleSidebarBtn.onclick = () => toggleBsSidebar();
@@ -10969,6 +11258,10 @@
     });
     document.addEventListener('click', e => {
       if (!e.target.closest('.bs-search-box')) searchDrop.classList.add('hidden');
+      if (langsPop && !e.target.closest('#bsLangsWrap')) {
+        langsPop.classList.add('hidden');
+        if (langsBtn) langsBtn.setAttribute('aria-expanded', 'false');
+      }
       if (window.innerWidth <= 900 &&
           !readerScreen.classList.contains('hidden') &&
           !readerScreen.classList.contains('bs-sidebar-collapsed') &&
@@ -10976,6 +11269,12 @@
           !e.target.closest('#bsBarIndexBtn')) {
         readerScreen.classList.add('bs-sidebar-collapsed');
         syncBsSidebarUI();
+      }
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && langsPop && !langsPop.classList.contains('hidden')) {
+        langsPop.classList.add('hidden');
+        if (langsBtn) langsBtn.setAttribute('aria-expanded', 'false');
       }
     });
   })();
