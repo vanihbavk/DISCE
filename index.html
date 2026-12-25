@@ -2493,14 +2493,6 @@
   }
   .auth-guest-btn:hover { opacity: 0.9; }
   .auth-guest-btn:active { transform: translateY(1px); }
-  .auth-guest-sub {
-    margin-top: 7px;
-    text-align: center;
-    font-family: var(--font-mono);
-    font-size: 10.5px;
-    color: var(--fg-muted);
-    letter-spacing: 0.02em;
-  }
   .guest-pill-signup {
     border: 1px solid var(--ide-green);
     background: var(--ide-green);
@@ -4356,7 +4348,6 @@
       <div id="authGuestBlock">
         <div class="auth-gate-divider"><span>or</span></div>
         <button type="button" class="auth-guest-btn" id="guestModeBtn">Guest Mode</button>
-        <div class="auth-guest-sub">Practice &amp; Level -1 free &middot; Sign up for Drills &amp; Profile</div>
       </div>
     </div>
   </section>
@@ -4686,7 +4677,7 @@
 <div class="modal-backdrop hidden" id="guestGateModal" role="dialog" aria-modal="true" aria-labelledby="guestGateTitle">
   <div class="judge-modal" style="max-width:380px;">
     <div class="prob-meta" id="guestGateTitle" style="margin:0;">GUEST MODE</div>
-    <div class="judge-modal-sub" id="guestGateSub" style="letter-spacing:0.02em;line-height:1.55;">You have full access in Guest Mode, with progress saved locally on this device. Sign-up is only to count users so we can scale servers and plan expenses, never to collect or sell data &mdash; plus it syncs your progress across devices.</div>
+    <div class="judge-modal-sub" id="guestGateSub" style="letter-spacing:0.02em;line-height:1.55;">You have full access in Guest Mode, with progress saved locally on this device. Sign-up is only to count users so we can scale servers and plan expenses, never to collect or sell data &mdash; plus it gives you cross-device sync and a profile overview.</div>
     <div class="result-actions">
       <button type="button" class="back-link-btn" id="guestGateCancelBtn">Continue as Guest</button>
       <button type="button" class="guest-pill-signup" id="guestGateSignUpBtn" style="height:34px;padding:0 16px;font-size:11.5px;">Sign Up Free</button>
@@ -5208,7 +5199,7 @@
     if (guestMode && typeof window.axiomGuestPing === 'function') window.axiomGuestPing();
   }
 
-  function showGuestWelcomeModal(customTitle = 'GUEST MODE', customSub = 'Practice and Level -1 are free in Guest Mode, saved locally on this device. Sign-up is only to count users so we can scale servers and plan expenses, never to collect or sell data — plus it unlocks Timed Drills, Profile & Drill History, and cross-device sync.') {
+  function showGuestWelcomeModal(customTitle = 'GUEST MODE', customSub = 'You have full access in Guest Mode, with progress saved locally on this device. Sign-up is only to count users so we can scale servers and plan expenses, never to collect or sell data — plus it gives you cross-device sync and a profile overview.') {
     const titleEl = $('guestGateTitle');
     const subEl = $('guestGateSub');
     if (titleEl) titleEl.textContent = customTitle;
@@ -9180,13 +9171,6 @@
     };
   });
   function openDrillPicker() {
-    if (guestMode && !cloudSignedIn) {
-      showGuestWelcomeModal(
-        'SIGN UP FOR TIMED DRILLS',
-        'Timed Drill mode tracks Personal Bests and Drill History per level. Create a free account (no email needed) to unlock Drills & Profile — your local practice progress will carry over.'
-      );
-      return;
-    }
     if (state.mode === 'drill') return;
     $('drillPickerError').textContent = '';
     const grid = $('drillPickerGrid');
