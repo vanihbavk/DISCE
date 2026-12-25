@@ -209,12 +209,203 @@
     flex-shrink: 0;
     border: 1px solid var(--border);
   }
+  #homeAuthBar { position: relative; }
   .auth-name {
     max-width: 140px;
     overflow: hidden;
     text-overflow: ellipsis;
     padding-left: 2px;
     color: var(--fg);
+  }
+  .auth-name-btn {
+    background: transparent;
+    border: none;
+    padding: 2px 4px;
+    border-radius: 4px;
+    font: inherit;
+    color: var(--fg);
+    cursor: pointer;
+    transition: color 0.14s, background 0.14s;
+  }
+  .auth-name-btn:hover,
+  .auth-name-btn[aria-expanded="true"] {
+    color: var(--ide-green);
+    background: var(--bg-active);
+  }
+  .profile-popover {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(340px, 92vw);
+    z-index: 120;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+    font-family: var(--font-mono);
+    color: var(--fg);
+    text-align: left;
+    white-space: normal;
+  }
+  .profile-popover.hidden { display: none; }
+  .prof-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 11px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .prof-head-name {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--fg);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .prof-head-tag {
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+  }
+  .prof-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .prof-bar-row { display: flex; flex-direction: column; gap: 4px; }
+  .prof-bar-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font-size: 10.5px;
+  }
+  .prof-bar-lbl { color: var(--fg-muted); letter-spacing: 0.03em; }
+  .prof-bar-val { color: var(--fg); font-variant-numeric: tabular-nums; }
+  .prof-bar-track {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--bg-active);
+    overflow: hidden;
+  }
+  .prof-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--ide-green);
+    transition: width 0.2s ease;
+  }
+  .prof-sec-lbl {
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+    margin: 2px 0 6px;
+  }
+  .prof-lvl-tabs {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 3px;
+    margin-bottom: 9px;
+  }
+  .prof-lvl-tab {
+    position: relative;
+    height: 24px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--fg-muted);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    cursor: pointer;
+    transition: color 0.12s, background 0.12s, border-color 0.12s;
+  }
+  .prof-lvl-tab:hover { color: var(--fg); background: var(--bg-active); }
+  .prof-lvl-tab.active {
+    color: var(--fg);
+    border-color: var(--ide-green);
+    background: color-mix(in srgb, var(--ide-green) 14%, transparent);
+    font-weight: 700;
+  }
+  .prof-lvl-tab.has-data::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--ide-green);
+  }
+  .prof-drill-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding: 7px 8px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--bg);
+  }
+  .prof-stat { display: flex; flex-direction: column; gap: 2px; }
+  .prof-stat-lbl {
+    font-size: 9px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+  }
+  .prof-stat-val {
+    font-size: 11.5px;
+    color: var(--fg);
+    font-variant-numeric: tabular-nums;
+  }
+  .prof-stat-val.beat { color: var(--ide-green); }
+  .prof-drill-list {
+    max-height: 165px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .prof-drill-row {
+    display: grid;
+    grid-template-columns: 46px 34px 1fr auto;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 6px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    background: var(--bg);
+  }
+  .prof-drill-date { color: var(--fg-muted); }
+  .prof-drill-lang { color: var(--fg-muted); font-size: 9.5px; }
+  .prof-drill-score { color: var(--fg); }
+  .prof-drill-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--fg);
+  }
+  .prof-pb-tag {
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 1px 4px;
+    border-radius: 3px;
+    color: var(--ide-green);
+    border: 1px solid var(--ide-green);
+  }
+  .prof-drill-empty {
+    padding: 10px 6px;
+    text-align: center;
+    font-size: 10.5px;
+    color: var(--fg-muted);
   }
   .auth-icon-btn {
     position: relative;
@@ -2941,6 +3132,18 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
+  .bs-read-btn.is-read {
+    color: var(--ide-green);
+    border-color: var(--ide-green);
+    background: color-mix(in srgb, var(--ide-green) 12%, transparent);
+  }
+  .bs-item-read {
+    color: var(--ide-green);
+    font-size: 10.5px;
+    font-weight: 700;
+    margin-left: auto;
+    flex-shrink: 0;
+  }
   .bs-list {
     flex: 1;
     min-height: 0;
@@ -3996,17 +4199,18 @@
     </div>
     <div class="topbar-center" id="homeAuthBar">
       <div class="auth-user-pill hidden" id="cloudUserPill">
-        <span id="cloudUserName" class="auth-name"></span>
+        <button type="button" id="cloudUserName" class="auth-name auth-name-btn" aria-haspopup="dialog" aria-expanded="false" title="View progress &amp; drill history"></button>
         <button type="button" class="auth-icon-btn" id="cloudSyncNowBtn" title="Sync progress" aria-label="Sync progress">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
         </button>
         <button type="button" class="auth-signout-btn" id="cloudSignOutBtn">Sign out</button>
       </div>
       <div class="auth-user-pill hidden" id="guestUserPill">
-        <span class="auth-name">Guest</span>
+        <button type="button" id="guestUserName" class="auth-name auth-name-btn" aria-haspopup="dialog" aria-expanded="false" title="View local progress &amp; drill history">Guest</button>
         <button type="button" class="guest-pill-signup" id="guestSignUpTopBtn">Sign Up</button>
         <button type="button" class="auth-signout-btn" id="guestSignInTopBtn">Sign in</button>
       </div>
+      <div class="profile-popover hidden" id="profilePopover" role="dialog" aria-label="Progress and Drill History"></div>
     </div>
     <div class="topbar-right">
       <span class="storage-warn hidden" id="storageWarn" role="alert" aria-live="polite" title="Browser local storage is full">Storage Full</span>
@@ -4626,6 +4830,8 @@
     solved: {},
     bestTimes: {},
     qTimes: {},
+    readSheets: {},
+    drillHistory: {},
     miniBufferC: "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    \n    return 0;\n}\n",
     miniBufferJs: "",
     miniBufferCpp: "#include <iostream>\n#include <vector>\n#include <algorithm>\n\nint main() {\n    \n    return 0;\n}\n",
@@ -4835,11 +5041,49 @@
       if (typeof raw[bk] === 'boolean') state.settings[bk] = raw[bk];
     }
   }
+  const MAX_DRILL_HISTORY = 30;
+  const CORE_SHEETS_TOTAL = 263;
+  const OPT_SHEETS_TOTAL = 55;
+  const VALID_LANGS = new Set(['c', 'js', 'cpp', 'java', 'python']);
   function sanitizeObjectMap(obj) {
     const out = {};
     if (!isPlainObj(obj)) return out;
     for (const k of Object.keys(obj)) {
       if (isSafeKey(k)) out[k] = obj[k];
+    }
+    return out;
+  }
+  function sanitizeReadSheets(obj) {
+    const out = {};
+    if (!isPlainObj(obj)) return out;
+    for (const k of Object.keys(obj)) {
+      if (!isSafeKey(k)) continue;
+      const v = obj[k];
+      if (v === 2) out[k] = 2;
+      else if (v === 1 || v === true) out[k] = 1;
+    }
+    return out;
+  }
+  function sanitizeDrillHistory(obj) {
+    const out = {};
+    if (!isPlainObj(obj)) return out;
+    for (const lvlId of Object.keys(obj)) {
+      if (!isSafeKey(lvlId)) continue;
+      const arr = obj[lvlId];
+      if (!Array.isArray(arr)) continue;
+      const cleaned = [];
+      for (const e of arr) {
+        if (!isPlainObj(e)) continue;
+        if (typeof e.ms !== 'number' || !Number.isFinite(e.ms) || e.ms <= 0) continue;
+        if (!VALID_LANGS.has(e.lang)) continue;
+        const solved = Math.max(0, Math.trunc(Number(e.solved) || 0));
+        const total = Math.trunc(Number(e.total) || 0);
+        const at = Math.trunc(Number(e.at) || 0);
+        if (total <= 0 || at <= 0) continue;
+        cleaned.push({ ms: Math.round(e.ms), lang: e.lang, solved, total, at });
+      }
+      cleaned.sort((a, b) => b.at - a.at);
+      if (cleaned.length > 0) out[lvlId] = cleaned.slice(0, MAX_DRILL_HISTORY);
     }
     return out;
   }
@@ -4854,6 +5098,8 @@
       solved: state.solved,
       bestTimes: state.bestTimes,
       qTimes: state.qTimes,
+      readSheets: state.readSheets,
+      drillHistory: state.drillHistory,
       buffers: state.buffers,
       miniBufferC: state.miniBufferC,
       miniBufferJs: state.miniBufferJs,
@@ -4911,6 +5157,8 @@
       solved: state.solved,
       bestTimes: state.bestTimes,
       qTimes: state.qTimes,
+      readSheets: state.readSheets,
+      drillHistory: state.drillHistory,
       buffers: buildCompactBuffers(),
       settings: {
         fontSize: s.fontSize,
@@ -5185,6 +5433,8 @@
     if (isPlainObj(saved.solved)) state.solved = sanitizeObjectMap(saved.solved);
     if (isPlainObj(saved.bestTimes)) state.bestTimes = sanitizeObjectMap(saved.bestTimes);
     if (isPlainObj(saved.qTimes)) state.qTimes = sanitizeObjectMap(saved.qTimes);
+    if (isPlainObj(saved.readSheets)) state.readSheets = sanitizeReadSheets(saved.readSheets);
+    if (isPlainObj(saved.drillHistory)) state.drillHistory = sanitizeDrillHistory(saved.drillHistory);
     if (isPlainObj(saved.buffers)) state.buffers = sanitizeObjectMap(saved.buffers);
     for (const key of ['miniBufferC', 'miniBufferJs', 'miniBufferCpp', 'miniBufferJava', 'miniBufferPy']) {
       if (typeof saved[key] === 'string') state[key] = saved[key];
@@ -5295,6 +5545,28 @@
         }
       }
     }
+    if (isPlainObj(remote.readSheets)) {
+      const rRead = sanitizeReadSheets(remote.readSheets);
+      for (const sid of Object.keys(rRead)) {
+        if (!state.readSheets[sid]) state.readSheets[sid] = rRead[sid];
+      }
+    }
+    if (isPlainObj(remote.drillHistory)) {
+      const rHist = sanitizeDrillHistory(remote.drillHistory);
+      for (const lvlId of Object.keys(rHist)) {
+        const lArr = Array.isArray(state.drillHistory[lvlId]) ? state.drillHistory[lvlId] : [];
+        const seen = new Set();
+        const merged = [];
+        for (const e of [...lArr, ...rHist[lvlId]]) {
+          const key = `${e.at}|${e.ms}|${e.lang}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          merged.push(e);
+        }
+        merged.sort((a, b) => b.at - a.at);
+        state.drillHistory[lvlId] = merged.slice(0, MAX_DRILL_HISTORY);
+      }
+    }
     for (const key of ['miniBufferC', 'miniBufferJs', 'miniBufferCpp', 'miniBufferJava', 'miniBufferPy']) {
       const rVal = remote[key];
       const defVal = DEFAULT_MINI_BUFFERS[key] || '';
@@ -5350,6 +5622,8 @@
     state.solved = isPlainObj(remote.solved) ? sanitizeObjectMap(remote.solved) : {};
     state.bestTimes = isPlainObj(remote.bestTimes) ? sanitizeObjectMap(remote.bestTimes) : {};
     state.qTimes = isPlainObj(remote.qTimes) ? sanitizeObjectMap(remote.qTimes) : {};
+    state.readSheets = isPlainObj(remote.readSheets) ? sanitizeReadSheets(remote.readSheets) : {};
+    state.drillHistory = isPlainObj(remote.drillHistory) ? sanitizeDrillHistory(remote.drillHistory) : {};
     state.buffers = isPlainObj(remote.buffers) ? sanitizeObjectMap(remote.buffers) : {};
     if (isPlainObj(remote.settings)) {
       sanitizeSettings(remote.settings);
@@ -7191,6 +7465,7 @@
     delete state.solved[lvl.id];
     delete state.buffers[lvl.id];
     delete state.bestTimes[lvl.id];
+    delete state.drillHistory[lvl.id];
     const prefix = `${lvl.code}-`.toUpperCase();
     for (const cid of Object.keys(state.qTimes)) {
       if (cid.toUpperCase().startsWith(prefix)) delete state.qTimes[cid];
@@ -7358,6 +7633,7 @@
   function showAuthGate(mode = 'login', errMsg = '') {
     if (state.isEvaluating) cancelActiveEval();
     stopDrillWatchers();
+    if (typeof closeProfilePopover === 'function') closeProfilePopover();
     setAuthGateMode(mode);
     if (errMsg) $('gateError').textContent = errMsg;
     topbar.classList.add('hidden');
@@ -7377,6 +7653,8 @@
     state.buffers = {};
     state.bestTimes = {};
     state.qTimes = {};
+    state.readSheets = {};
+    state.drillHistory = {};
     state.drillBuffers = { c: [], js: [], cpp: [], java: [], py: [] };
     state.drillOrder = [];
     state.drillPos = 0;
@@ -7520,6 +7798,20 @@
         scheduleSave();
       }
     }
+    if (state.levelId && state.questions.length > 0 && elapsed > 0) {
+      if (!Array.isArray(state.drillHistory[state.levelId])) state.drillHistory[state.levelId] = [];
+      state.drillHistory[state.levelId].unshift({
+        ms: Math.round(elapsed),
+        lang: state.lang,
+        solved: state.drillSolved,
+        total: state.questions.length,
+        at: Date.now(),
+      });
+      if (state.drillHistory[state.levelId].length > MAX_DRILL_HISTORY) {
+        state.drillHistory[state.levelId].length = MAX_DRILL_HISTORY;
+      }
+      scheduleSave();
+    }
     flushCloudPushNow();
     const pb = getLevelBestMs(state.levelId, state.lang);
     $('resBest').textContent = (typeof pb === 'number' && pb >= 0) ? formatTimeHMS(pb) : '-';
@@ -7617,6 +7909,7 @@
       $('drillPickerError').textContent = `Could not load ${langDisplayName(state.lang)} bundle: ${err && err.message ? err.message : err}`;
       return;
     }
+    if (typeof closeProfilePopover === 'function') closeProfilePopover();
     if (state.isEvaluating) cancelActiveEval();
     stopDrillWatchers();
     state.mode = 'drill';
@@ -8237,7 +8530,12 @@
         return;
       }
       if (res.all_passed) {
-        showJudgePopup(`${res.passed_count} / ${res.total_count}`, 'ALL CASES PASSED', true);
+        const fromSolution = Boolean(evalWasSolution || state.showingSolution);
+        showJudgePopup(
+          `${res.passed_count} / ${res.total_count}`,
+          fromSolution ? 'SOLUTION VERIFIED (NOT MARKED SOLVED)' : 'ALL CASES PASSED',
+          true
+        );
         if (state.mode === 'drill') {
           if (state.drillSolved > state.drillPos) return;
           const qMs = Math.max(0, Date.now() - state.drillQStartMs);
@@ -8260,7 +8558,7 @@
               endDrill(`All ${state.questions.length} questions solved`);
             }
           }, 700);
-        } else if (!evalWasSolution && Array.isArray(state.solved[evalLevelId])) {
+        } else if (!fromSolution && Array.isArray(state.solved[evalLevelId])) {
           state.solved[evalLevelId][evalIdx] = true;
           scheduleSave();
           flushCloudPushNow();
@@ -8818,6 +9116,7 @@
 
   $('cloudSyncNowBtn').onclick = () => { syncCloudNow(); };
   $('cloudSignOutBtn').onclick = async () => {
+    if (typeof closeProfilePopover === 'function') closeProfilePopover();
     if (cloudPushTimer) { clearTimeout(cloudPushTimer); cloudPushTimer = null; }
     setCloudDirty(false);
     cloudSignedIn = false;
@@ -10285,6 +10584,7 @@
       const tObj = topicById(activeTopicId);
       const tLabel = tObj ? tObj.title : activeTopicId;
       const lTag = (tObj && tObj.lang) ? '' : langTagHtml(sh.lang);
+      const isRead = Boolean(state.readSheets[sh.id]);
       readerEl.innerHTML =
         `<div class="bs-reader-inner">` +
           `<div class="bs-reader-bar">` +
@@ -10294,6 +10594,9 @@
               `<div class="bs-reader-meta">${escapeHtml(tLabel)}${lTag ? ' ' + lTag : ''}</div>` +
             `</div>` +
             `<div class="prob-header-actions">` +
+              `<button type="button" class="icon-btn bs-read-btn${isRead ? ' is-read' : ''}" id="bsReadBtn" title="${isRead ? 'Marked as read (click to undo)' : 'Mark as read'}" aria-label="${isRead ? 'Marked as read' : 'Mark as read'}" aria-pressed="${isRead ? 'true' : 'false'}">` +
+                `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>` +
+              `</button>` +
               `<button type="button" class="icon-btn" id="bsPrevBtn" title="Previous Chapter"${prevSh ? '' : ' disabled'} aria-label="Previous Chapter">` +
                 `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>` +
               `</button>` +
@@ -10330,6 +10633,33 @@
       if (barIndexBtn) barIndexBtn.onclick = () => toggleBsSidebar();
       const barTopicsBtn = $('bsBarTopicsBtn');
       if (barTopicsBtn) barTopicsBtn.onclick = () => openBriefHub(false);
+      const readBtn = $('bsReadBtn');
+      if (readBtn) {
+        readBtn.onclick = () => {
+          const nowRead = !state.readSheets[sh.id];
+          if (nowRead) state.readSheets[sh.id] = sh.optional ? 2 : 1;
+          else delete state.readSheets[sh.id];
+          readBtn.classList.toggle('is-read', nowRead);
+          readBtn.title = nowRead ? 'Marked as read (click to undo)' : 'Mark as read';
+          readBtn.setAttribute('aria-label', nowRead ? 'Marked as read' : 'Mark as read');
+          readBtn.setAttribute('aria-pressed', String(nowRead));
+          const activeItem = Array.from(listEl.querySelectorAll('.bs-item')).find(el => el.dataset.id === sh.id);
+          if (activeItem) {
+            let tick = activeItem.querySelector('.bs-item-read');
+            if (nowRead && !tick) {
+              tick = document.createElement('span');
+              tick.className = 'bs-item-read';
+              tick.setAttribute('aria-hidden', 'true');
+              tick.textContent = '✓';
+              activeItem.appendChild(tick);
+            } else if (!nowRead && tick) {
+              tick.remove();
+            }
+          }
+          scheduleSave();
+          flushCloudPushNow();
+        };
+      }
       const prevBtn = $('bsPrevBtn');
       if (prevBtn && prevSh) prevBtn.onclick = () => selectSheet(prevSh.id, false);
       const nextBtn = $('bsNextBtn');
@@ -10356,6 +10686,7 @@
           `<span>${escapeHtml(s.title)}</span>` +
           (showLangTag ? langTagHtml(s.lang) : '') +
           (s.optional ? `<span class="bs-opt-tag" title="Optional deep dive / systems detail — safe to skip on first DSA pass">OPT</span>` : '') +
+          (state.readSheets[s.id] ? `<span class="bs-item-read" aria-hidden="true">✓</span>` : '') +
         `</button>`
       ).join('');
       listEl.querySelectorAll('.bs-item').forEach(btn => {
@@ -10590,6 +10921,202 @@
     pullCloudOnBoot();
     scheduleWarmup();
   })();
+
+  // ---- Minimalist hover/click Profile Popover ----
+  const profilePopover = $('profilePopover');
+  const cloudUserNameBtn = $('cloudUserName');
+  const guestUserNameBtn = $('guestUserName');
+  let profileSelectedLevel = null;
+  let profilePinned = false;
+  let profileOpenTimer = null;
+  let profileCloseTimer = null;
+
+  function setProfileExpanded(open) {
+    if (cloudUserNameBtn) cloudUserNameBtn.setAttribute('aria-expanded', String(open));
+    if (guestUserNameBtn) guestUserNameBtn.setAttribute('aria-expanded', String(open));
+  }
+
+  function closeProfilePopover() {
+    if (profileOpenTimer) { clearTimeout(profileOpenTimer); profileOpenTimer = null; }
+    if (profileCloseTimer) { clearTimeout(profileCloseTimer); profileCloseTimer = null; }
+    profilePinned = false;
+    if (profilePopover) profilePopover.classList.add('hidden');
+    setProfileExpanded(false);
+  }
+
+  function getBestAcrossLangs(lvlId) {
+    const raw = state.bestTimes[lvlId];
+    if (typeof raw === 'number' && Number.isFinite(raw)) return { ms: raw, lang: 'c' };
+    if (!isPlainObj(raw)) return null;
+    let best = null;
+    for (const [lang, ms] of Object.entries(raw)) {
+      if (typeof ms === 'number' && Number.isFinite(ms) && ms >= 0) {
+        if (!best || ms < best.ms) best = { ms, lang };
+      }
+    }
+    return best;
+  }
+
+  function formatShortDate(ms) {
+    try {
+      return new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' });
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function pickDefaultProfileLevel() {
+    if (state.levelId && LEVELS.some(l => l.id === state.levelId)) return state.levelId;
+    for (const l of LEVELS) {
+      const h = state.drillHistory[l.id];
+      if ((Array.isArray(h) && h.length > 0) || getBestAcrossLangs(l.id)) return l.id;
+    }
+    return LEVELS[0].id;
+  }
+
+  function renderProfilePopover() {
+    if (!profilePopover) return;
+    if (!profileSelectedLevel || !LEVELS.some(l => l.id === profileSelectedLevel)) {
+      profileSelectedLevel = pickDefaultProfileLevel();
+    }
+    const dsaTotal = LEVELS.reduce((acc, l) => acc + l.count, 0);
+    const dsaSolved = LEVELS.reduce((acc, l) => {
+      const arr = state.solved[l.id];
+      return acc + (Array.isArray(arr) ? arr.filter(Boolean).length : 0);
+    }, 0);
+    let coreRead = 0;
+    let optRead = 0;
+    for (const sid of Object.keys(state.readSheets || {})) {
+      if (state.readSheets[sid] === 2) optRead++;
+      else if (state.readSheets[sid] === 1) coreRead++;
+    }
+    const dsaPct = dsaTotal > 0 ? Math.min(100, (dsaSolved / dsaTotal) * 100) : 0;
+    const corePct = Math.min(100, (coreRead / CORE_SHEETS_TOTAL) * 100);
+    const optPct = Math.min(100, (optRead / OPT_SHEETS_TOTAL) * 100);
+
+    const lvl = LEVELS.find(l => l.id === profileSelectedLevel) || LEVELS[0];
+    const best = getBestAcrossLangs(lvl.id);
+    const targetMs = (lvl.target_minutes || 0) * 60000;
+    const beatTarget = Boolean(best && targetMs > 0 && best.ms <= targetMs);
+    const hist = Array.isArray(state.drillHistory[lvl.id]) ? state.drillHistory[lvl.id] : [];
+    const avgMs = hist.length > 0 ? Math.round(hist.reduce((s, r) => s + r.ms, 0) / hist.length) : null;
+
+    const displayName = cloudSignedIn ? (cloudUsername || 'user') : 'Guest';
+    const tagText = cloudSignedIn ? 'Synced' : 'Local';
+
+    const tabsHtml = LEVELS.map(l => {
+      const hasData = (Array.isArray(state.drillHistory[l.id]) && state.drillHistory[l.id].length > 0) || Boolean(getBestAcrossLangs(l.id));
+      return `<button type="button" class="prof-lvl-tab${l.id === lvl.id ? ' active' : ''}${hasData ? ' has-data' : ''}" data-prof-lvl="${l.id}">${escapeHtml(l.code)}</button>`;
+    }).join('');
+
+    const listHtml = hist.length > 0
+      ? hist.map(r => {
+          const langBest = getLevelBestMs(lvl.id, r.lang);
+          const isPb = r.solved === r.total && typeof langBest === 'number' && r.ms <= langBest;
+          return `<div class="prof-drill-row">` +
+            `<span class="prof-drill-date">${escapeHtml(formatShortDate(r.at))}</span>` +
+            `<span class="prof-drill-lang">${escapeHtml(langShortBadge(r.lang))}</span>` +
+            `<span class="prof-drill-score">${r.solved}/${r.total}</span>` +
+            `<span class="prof-drill-time">${isPb ? '<span class="prof-pb-tag">PB</span>' : ''}${escapeHtml(formatCompactTime(r.ms))}</span>` +
+          `</div>`;
+        }).join('')
+      : `<div class="prof-drill-empty">No drills yet for ${escapeHtml(lvl.code)}.</div>`;
+
+    profilePopover.innerHTML =
+      `<div class="prof-head">` +
+        `<span class="prof-head-name">${escapeHtml(displayName)}</span>` +
+        `<span class="prof-head-tag">${tagText}</span>` +
+      `</div>` +
+      `<div class="prof-bars">` +
+        `<div class="prof-bar-row">` +
+          `<div class="prof-bar-head"><span class="prof-bar-lbl">DSA Problems</span><span class="prof-bar-val">${dsaSolved} / ${dsaTotal}</span></div>` +
+          `<div class="prof-bar-track"><div class="prof-bar-fill" style="width:${dsaPct.toFixed(1)}%"></div></div>` +
+        `</div>` +
+        `<div class="prof-bar-row">` +
+          `<div class="prof-bar-head"><span class="prof-bar-lbl">Level -1 Core</span><span class="prof-bar-val">${coreRead} / ${CORE_SHEETS_TOTAL}</span></div>` +
+          `<div class="prof-bar-track"><div class="prof-bar-fill" style="width:${corePct.toFixed(1)}%"></div></div>` +
+        `</div>` +
+        `<div class="prof-bar-row">` +
+          `<div class="prof-bar-head"><span class="prof-bar-lbl">Level -1 Optional</span><span class="prof-bar-val">${optRead} / ${OPT_SHEETS_TOTAL}</span></div>` +
+          `<div class="prof-bar-track"><div class="prof-bar-fill" style="width:${optPct.toFixed(1)}%"></div></div>` +
+        `</div>` +
+      `</div>` +
+      `<div class="prof-sec-lbl">Drill History (Last ${MAX_DRILL_HISTORY} / level)</div>` +
+      `<div class="prof-lvl-tabs">${tabsHtml}</div>` +
+      `<div class="prof-drill-stats">` +
+        `<div class="prof-stat"><span class="prof-stat-lbl">Personal Best</span><span class="prof-stat-val${beatTarget ? ' beat' : ''}">${best ? `${escapeHtml(formatCompactTime(best.ms))} (${escapeHtml(langShortBadge(best.lang))})${beatTarget ? ' ✓' : ''}` : '—'}</span></div>` +
+        `<div class="prof-stat"><span class="prof-stat-lbl">Avg Time</span><span class="prof-stat-val">${avgMs !== null ? `${escapeHtml(formatCompactTime(avgMs))} (${hist.length})` : '—'}</span></div>` +
+      `</div>` +
+      `<div class="prof-drill-list">${listHtml}</div>`;
+
+    profilePopover.querySelectorAll('.prof-lvl-tab').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        profileSelectedLevel = btn.dataset.profLvl;
+        renderProfilePopover();
+      };
+    });
+  }
+
+  function openProfilePopover(pin = false) {
+    if (!profilePopover) return;
+    if (profileOpenTimer) { clearTimeout(profileOpenTimer); profileOpenTimer = null; }
+    if (profileCloseTimer) { clearTimeout(profileCloseTimer); profileCloseTimer = null; }
+    if (pin) profilePinned = true;
+    renderProfilePopover();
+    profilePopover.classList.remove('hidden');
+    setProfileExpanded(true);
+  }
+
+  function scheduleProfileOpen() {
+    if (profileCloseTimer) { clearTimeout(profileCloseTimer); profileCloseTimer = null; }
+    if (profilePopover && !profilePopover.classList.contains('hidden')) return;
+    if (profileOpenTimer) clearTimeout(profileOpenTimer);
+    profileOpenTimer = setTimeout(() => {
+      profileOpenTimer = null;
+      openProfilePopover(false);
+    }, 320);
+  }
+
+  function scheduleProfileClose() {
+    if (profileOpenTimer) { clearTimeout(profileOpenTimer); profileOpenTimer = null; }
+    if (profilePinned) return;
+    if (profileCloseTimer) clearTimeout(profileCloseTimer);
+    profileCloseTimer = setTimeout(() => {
+      profileCloseTimer = null;
+      closeProfilePopover();
+    }, 200);
+  }
+
+  [cloudUserNameBtn, guestUserNameBtn].forEach(btn => {
+    if (!btn) return;
+    btn.addEventListener('mouseenter', scheduleProfileOpen);
+    btn.addEventListener('mouseleave', scheduleProfileClose);
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isOpen = profilePopover && !profilePopover.classList.contains('hidden');
+      if (isOpen && profilePinned) closeProfilePopover();
+      else openProfilePopover(true);
+    });
+  });
+
+  if (profilePopover) {
+    profilePopover.addEventListener('mouseenter', () => {
+      if (profileCloseTimer) { clearTimeout(profileCloseTimer); profileCloseTimer = null; }
+    });
+    profilePopover.addEventListener('mouseleave', scheduleProfileClose);
+    profilePopover.addEventListener('click', (e) => e.stopPropagation());
+  }
+
+  document.addEventListener('click', (e) => {
+    if (!profilePopover || profilePopover.classList.contains('hidden')) return;
+    if (!e.target.closest('#homeAuthBar')) closeProfilePopover();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && profilePopover && !profilePopover.classList.contains('hidden')) {
+      closeProfilePopover();
+    }
+  });
 })();
 </script>
 <script>
