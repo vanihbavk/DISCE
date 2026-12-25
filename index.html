@@ -11360,7 +11360,7 @@
       if (topics && sheets) return;
       if (loading) return loading;
       _bsHtmlCache.clear();
-      loading = fetch('./data/sheets_index.json')
+      loading = fetch('./data/sheets_index.json', { cache: 'no-cache' })
         .then(r => {
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           return r.json();
@@ -11406,7 +11406,7 @@
       if (!topicId) return;
       if (loadedTopics.has(topicId)) return;
       if (topicLoading.has(topicId)) return topicLoading.get(topicId);
-      const p = fetch(`./data/sheets_by_topic/${encodeURIComponent(topicId)}.json`)
+      const p = fetch(`./data/sheets_by_topic/${encodeURIComponent(topicId)}.json`, { cache: 'no-cache' })
         .then(r => {
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           return r.json();
@@ -11847,17 +11847,41 @@
 })();
 </script>
 <script>
+const DISCE_CACHE_VER = 'disce-app-v2026.12.25.12';
+const DISCE_DATA_CACHE = `${DISCE_CACHE_VER}-data`;
+// Proactively purge any older app/data caches (keeps language compiler packs & audio intact)
+if (typeof caches !== 'undefined') {
+  try {
+    if (localStorage.getItem('disce_cache_ver') !== DISCE_CACHE_VER) {
+      caches.keys().then((keys) => Promise.all(
+        keys
+          .filter((k) => k.startsWith('disce-app-') && k !== DISCE_CACHE_VER && k !== DISCE_DATA_CACHE)
+          .map((k) => caches.delete(k))
+      )).catch(() => {});
+      localStorage.setItem('disce_cache_ver', DISCE_CACHE_VER);
+    }
+  } catch (_) {}
+}
 if ('serviceWorker' in navigator) {
   let lastSwCheck = Date.now();
   const hadController = Boolean(navigator.serviceWorker.controller);
-  const swReloadKey = 'disce_sw_refreshed_v2026_12_25_11';
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController) return;
+  const swReloadKey = 'disce_sw_refreshed_v2026_12_25_12';
+  const triggerOneShotReload = () => {
     try {
       if (sessionStorage.getItem(swReloadKey) === '1') return;
       sessionStorage.setItem(swReloadKey, '1');
     } catch (_) { return; }
     location.reload();
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return;
+    triggerOneShotReload();
+  });
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'DISCE_FORCE_REFRESH' && e.data.version === DISCE_CACHE_VER) {
+      if (!hadController) return;
+      triggerOneShotReload();
+    }
   });
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
     reg.update().catch(() => {});
@@ -11873,7 +11897,7 @@ if ('serviceWorker' in navigator) {
 // Background content cache warmer: silently caches DSA levels, language starter bundles,
 // and Level -1 chapters into Cache Storage when missing (never touches compilers or music).
 (function () {
-  const DATA_CACHE_NAME = 'disce-app-v2026.12.25.11-data';
+  const DATA_CACHE_NAME = DISCE_DATA_CACHE;
   const idle = (fn) => (typeof requestIdleCallback === 'function'
     ? requestIdleCallback(fn, { timeout: 3000 })
     : setTimeout(fn, 120));
@@ -11891,7 +11915,7 @@ if ('serviceWorker' in navigator) {
     }
 
     async function ensureCached(url, parseJson = false) {
-      const req = new Request(url);
+      const req = new Request(url, { cache: 'no-cache' });
       try {
         const hit = await cache.match(req);
         if (hit) return parseJson ? hit.clone().json().catch(() => null) : null;

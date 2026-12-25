@@ -1,7 +1,7 @@
 'use strict';
 
 // Keep DATA_CACHE_NAME in index.html's warmContentCache() in sync when bumping APP_CACHE.
-const APP_CACHE = 'disce-app-v2026.12.25.11';
+const APP_CACHE = 'disce-app-v2026.12.25.12';
 const DATA_CACHE = `${APP_CACHE}-data`;
 const PACK_CACHE = 'disce-lang-packs';
 const AUDIO_CACHE = 'disce-audio-v1';
@@ -79,7 +79,13 @@ self.addEventListener('activate', (event) => {
           .filter((k) => k !== APP_CACHE && k !== DATA_CACHE && k !== PACK_CACHE && k !== AUDIO_CACHE)
           .map((k) => caches.delete(k))
       )
-    ).then(() => self.clients.claim())
+    ).then(() => self.clients.claim()).then(() =>
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+        for (const client of clients) {
+          client.postMessage({ type: 'DISCE_FORCE_REFRESH', version: APP_CACHE });
+        }
+      })
+    )
   );
 });
 
@@ -176,32 +182,28 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Runtime data & test suites: stale-while-revalidate in DATA_CACHE
+  // Runtime data & test suites: network-first (no-cache) with DATA_CACHE offline fallback
+  // Ensures Level -1 and DSA updates appear immediately without requiring Ctrl+Shift+R.
   const isData =
     pathname.includes('/data/') ||
     pathname.includes('/compiler/tests/');
   if (isData) {
     event.respondWith(
-      caches.open(DATA_CACHE).then((cache) =>
-        cache.match(event.request).then((cached) => {
-          const networkFetch = fetch(event.request)
-            .then((res) => {
-              if (res && res.status === 200) {
-                const copy = res.clone();
-                return cache.put(event.request, copy)
-                  .catch(() => {})
-                  .then(() => res);
-              }
-              return res;
-            })
-            .catch(() => cached || Response.error());
-          if (cached) {
-            event.waitUntil(networkFetch);
-            return cached;
+      fetch(new Request(event.request, { cache: 'no-cache' }))
+        .then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            event.waitUntil(
+              caches.open(DATA_CACHE).then((cache) => cache.put(event.request, copy).catch(() => {}))
+            );
           }
-          return networkFetch;
+          return res;
         })
-      )
+        .catch(() =>
+          caches.open(DATA_CACHE).then((cache) =>
+            cache.match(event.request).then((cached) => cached || Response.error())
+          )
+        )
     );
     return;
   }
