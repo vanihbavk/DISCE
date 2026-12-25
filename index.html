@@ -5000,6 +5000,16 @@
   </div>
 </div>
 
+<div class="modal-backdrop hidden" id="mobileHintModal" role="dialog" aria-modal="true" aria-labelledby="mobileHintTitle">
+  <div class="judge-modal" style="max-width:380px;">
+    <div class="prob-meta" id="mobileHintTitle" style="margin:0;">BEST ON A LAPTOP</div>
+    <div class="judge-modal-sub" style="letter-spacing:0.02em;line-height:1.55;">DISCE includes a full code editor and in-browser compilers built primarily for laptop and desktop screens. Level -1 reads great here, and if you have access to a laptop, switch over for the best coding experience.</div>
+    <div class="result-actions">
+      <button type="button" class="guest-pill-signup" id="mobileHintOkBtn" style="height:34px;padding:0 18px;font-size:11.5px;">Got it</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-backdrop hidden" id="shortcutsModal" role="dialog" aria-modal="true" aria-label="Help and Keyboard Shortcuts">
   <div class="shortcuts-modal">
     <div class="help-modal-head">
@@ -9341,8 +9351,38 @@
   };
   $('guestSignUpTopBtn').onclick = () => showAuthGate('register');
   $('guestSignInTopBtn').onclick = () => showAuthGate('login');
-  $('guestGateCancelBtn').onclick = () => $('guestGateModal').classList.add('hidden');
-  $('guestGateModal').onclick = e => { if (e.target === $('guestGateModal')) $('guestGateModal').classList.add('hidden'); };
+  const MOBILE_HINT_KEY = 'disce_mobile_hint_seen';
+  function maybeShowMobileHint() {
+    if (window.innerWidth > 768) return;
+    try {
+      if (sessionStorage.getItem(MOBILE_HINT_KEY) === '1') return;
+    } catch (_) {}
+    const authGate = $('authGateScreen');
+    const guestModal = $('guestGateModal');
+    if (authGate && !authGate.classList.contains('hidden')) return;
+    if (guestModal && !guestModal.classList.contains('hidden')) return;
+    const modal = $('mobileHintModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+  }
+  function dismissMobileHint() {
+    const modal = $('mobileHintModal');
+    if (modal) modal.classList.add('hidden');
+    try { sessionStorage.setItem(MOBILE_HINT_KEY, '1'); } catch (_) {}
+  }
+  $('mobileHintOkBtn').onclick = dismissMobileHint;
+  $('mobileHintModal').onclick = e => { if (e.target === $('mobileHintModal')) dismissMobileHint(); };
+  $('guestGateCancelBtn').onclick = () => {
+    $('guestGateModal').classList.add('hidden');
+    maybeShowMobileHint();
+  };
+  $('guestGateModal').onclick = e => {
+    if (e.target === $('guestGateModal')) {
+      $('guestGateModal').classList.add('hidden');
+      maybeShowMobileHint();
+    }
+  };
+  setTimeout(maybeShowMobileHint, 450);
   $('guestGateSignUpBtn').onclick = () => {
     $('guestGateModal').classList.add('hidden');
     showAuthGate('register');
