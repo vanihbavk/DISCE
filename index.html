@@ -11850,7 +11850,7 @@
 if ('serviceWorker' in navigator) {
   let lastSwCheck = Date.now();
   const hadController = Boolean(navigator.serviceWorker.controller);
-  const swReloadKey = 'disce_sw_refreshed_v2026_12_25_8';
+  const swReloadKey = 'disce_sw_refreshed_v2026_12_25_9';
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController) return;
     try {
@@ -11873,7 +11873,7 @@ if ('serviceWorker' in navigator) {
 // Background content cache warmer: silently caches DSA levels, language starter bundles,
 // and Level -1 chapters into Cache Storage when missing (never touches compilers or music).
 (function () {
-  const DATA_CACHE_NAME = 'disce-app-v2026.12.25.8-data';
+  const DATA_CACHE_NAME = 'disce-app-v2026.12.25.9-data';
   const idle = (fn) => (typeof requestIdleCallback === 'function'
     ? requestIdleCallback(fn, { timeout: 3000 })
     : setTimeout(fn, 120));
