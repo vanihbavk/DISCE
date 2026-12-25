@@ -6287,7 +6287,11 @@
     }
     const codeTokens = [];
     const mathTokens = [];
-    let s = key.replace(/`([^`\n]+)`/g, (_, inner) => {
+    let s = key.replace(/``([^\n]+?)``/g, (_, inner) => {
+      codeTokens.push(`<code>${formatBaseSubscriptsHtml(escapeHtml(inner.trim()))}</code>`);
+      return `@@AXCODE${codeTokens.length - 1}@@`;
+    });
+    s = s.replace(/`([^`\n]+)`/g, (_, inner) => {
       codeTokens.push(`<code>${formatBaseSubscriptsHtml(escapeHtml(inner))}</code>`);
       return `@@AXCODE${codeTokens.length - 1}@@`;
     });
@@ -11845,7 +11849,18 @@
 <script>
 if ('serviceWorker' in navigator) {
   let lastSwCheck = Date.now();
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  const swReloadKey = 'disce_sw_refreshed_1c56e0e';
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return;
+    try {
+      if (sessionStorage.getItem(swReloadKey) === '1') return;
+      sessionStorage.setItem(swReloadKey, '1');
+    } catch (_) { return; }
+    location.reload();
+  });
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+    reg.update().catch(() => {});
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && Date.now() - lastSwCheck > 15 * 60 * 1000) {
         lastSwCheck = Date.now();
@@ -11858,7 +11873,7 @@ if ('serviceWorker' in navigator) {
 // Background content cache warmer: silently caches DSA levels, language starter bundles,
 // and Level -1 chapters into Cache Storage when missing (never touches compilers or music).
 (function () {
-  const DATA_CACHE_NAME = 'disce-app-v2026.12.25.6-data';
+  const DATA_CACHE_NAME = 'disce-app-v2026.12.25.7-data';
   const idle = (fn) => (typeof requestIdleCallback === 'function'
     ? requestIdleCallback(fn, { timeout: 3000 })
     : setTimeout(fn, 120));
