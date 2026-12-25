@@ -251,6 +251,29 @@ export async function onRequest(context) {
       return json(request, { ok: true });
     }
 
+    if (request.method === 'POST' && path === '/api/guest/ping') {
+      if (!checkMemRateLimit(`guest:${ip}`, 60, 60000)) {
+        return json(request, { ok: false, error: 'Too many requests' }, 429);
+      }
+      const parsed = await readJsonBody(request, 1024);
+      if (parsed.error) return json(request, { ok: false, error: parsed.error }, parsed.status);
+      const guestId = parsed.data && typeof parsed.data.guestId === 'string' ? parsed.data.guestId.trim().toLowerCase() : '';
+      if (!/^[0-9a-f]{16,64}$/.test(guestId)) {
+        return json(request, { ok: false, error: 'Invalid guest id' }, 400);
+      }
+      const ipTag = ip !== 'unknown' ? (await sha256Hex('disce-ip:' + ip)).slice(0, 16) : 'unknown';
+      const now = Date.now();
+      await db.prepare(
+        `INSERT INTO sessions (token_hash, user_id, expires_at, created_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(token_hash) DO UPDATE SET
+           user_id = excluded.user_id,
+           expires_at = excluded.expires_at,
+           created_at = excluded.created_at`
+      ).bind('guest:' + guestId, 'guest:' + ipTag, now + SESSION_TTL_MS, now).run();
+      return json(request, { ok: true });
+    }
+
     if (request.method === 'POST' && path === '/api/auth/register') {
       const okRate = await checkRateLimit(db, `reg:${ip}`, 10, 60 * 60 * 1000);
       if (!okRate) return json(request, { ok: false, error: 'Too many signup attempts. Please try again later.' }, 429);

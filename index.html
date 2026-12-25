@@ -4216,7 +4216,7 @@
         <button type="button" class="auth-signout-btn" id="cloudSignOutBtn">Sign out</button>
       </div>
       <div class="auth-user-pill hidden" id="guestUserPill">
-        <button type="button" id="guestUserName" class="auth-name auth-name-btn" aria-haspopup="dialog" aria-expanded="false">Guest</button>
+        <span class="auth-name">Guest</span>
         <button type="button" class="guest-pill-signup" id="guestSignUpTopBtn">Sign Up</button>
         <button type="button" class="auth-signout-btn" id="guestSignInTopBtn">Sign in</button>
       </div>
@@ -4356,7 +4356,7 @@
       <div id="authGuestBlock">
         <div class="auth-gate-divider"><span>or</span></div>
         <button type="button" class="auth-guest-btn" id="guestModeBtn">Guest Mode</button>
-        <div class="auth-guest-sub">Full access &middot; Local save only &middot; No account needed</div>
+        <div class="auth-guest-sub">Practice &amp; Level -1 free &middot; Sign up for Drills &amp; Profile</div>
       </div>
     </div>
   </section>
@@ -5205,9 +5205,14 @@
       if (guestMode) sessionStorage.setItem(GUEST_MODE_KEY, '1');
       else sessionStorage.removeItem(GUEST_MODE_KEY);
     } catch (_) {}
+    if (guestMode && typeof window.axiomGuestPing === 'function') window.axiomGuestPing();
   }
 
-  function showGuestWelcomeModal() {
+  function showGuestWelcomeModal(customTitle = 'GUEST MODE', customSub = 'Practice and Level -1 are free in Guest Mode, saved locally on this device. Sign-up is only to count users so we can scale servers and plan expenses, never to collect or sell data — plus it unlocks Timed Drills, Profile & Drill History, and cross-device sync.') {
+    const titleEl = $('guestGateTitle');
+    const subEl = $('guestGateSub');
+    if (titleEl) titleEl.textContent = customTitle;
+    if (subEl) subEl.textContent = customSub;
     $('guestGateModal').classList.remove('hidden');
   }
 
@@ -9175,6 +9180,13 @@
     };
   });
   function openDrillPicker() {
+    if (guestMode && !cloudSignedIn) {
+      showGuestWelcomeModal(
+        'SIGN UP FOR TIMED DRILLS',
+        'Timed Drill mode tracks Personal Bests and Drill History per level. Create a free account (no email needed) to unlock Drills & Profile — your local practice progress will carry over.'
+      );
+      return;
+    }
     if (state.mode === 'drill') return;
     $('drillPickerError').textContent = '';
     const grid = $('drillPickerGrid');
@@ -10929,8 +10941,9 @@
       return;
     }
 
-    // Unauthenticated visitor: allow full Guest Mode if resumed or opening a Level -1 link; otherwise show auth gate with Guest Mode button.
+    // Unauthenticated visitor: allow Guest Mode (Practice & Level -1 free) if resumed or opening a Level -1 link; otherwise show auth gate with Guest Mode button.
     if (!cloudSignedIn) {
+      if (typeof window.axiomGuestPing === 'function') window.axiomGuestPing();
       let resumeGuest = false;
       try { resumeGuest = sessionStorage.getItem(GUEST_MODE_KEY) === '1'; } catch (_) {}
       const isLevelMinus1Hash = /^#\/?l-1(?:\/|$)/i.test(location.hash || '');
@@ -10957,7 +10970,6 @@
   // ---- Minimalist hover/click Profile Popover ----
   const profilePopover = $('profilePopover');
   const cloudUserNameBtn = $('cloudUserName');
-  const guestUserNameBtn = $('guestUserName');
   let profileSelectedLevel = null;
   let profilePinned = false;
   let profileOpenTimer = null;
@@ -10965,7 +10977,6 @@
 
   function setProfileExpanded(open) {
     if (cloudUserNameBtn) cloudUserNameBtn.setAttribute('aria-expanded', String(open));
-    if (guestUserNameBtn) guestUserNameBtn.setAttribute('aria-expanded', String(open));
   }
 
   function closeProfilePopover() {
@@ -11091,7 +11102,7 @@
   }
 
   function openProfilePopover(pin = false) {
-    if (!profilePopover) return;
+    if (!profilePopover || !cloudSignedIn) return;
     if (profileOpenTimer) { clearTimeout(profileOpenTimer); profileOpenTimer = null; }
     if (profileCloseTimer) { clearTimeout(profileCloseTimer); profileCloseTimer = null; }
     if (pin) profilePinned = true;
@@ -11101,6 +11112,7 @@
   }
 
   function scheduleProfileOpen() {
+    if (!cloudSignedIn) return;
     if (profileCloseTimer) { clearTimeout(profileCloseTimer); profileCloseTimer = null; }
     if (profilePopover && !profilePopover.classList.contains('hidden')) return;
     if (profileOpenTimer) clearTimeout(profileOpenTimer);
@@ -11120,17 +11132,16 @@
     }, 200);
   }
 
-  [cloudUserNameBtn, guestUserNameBtn].forEach(btn => {
-    if (!btn) return;
-    btn.addEventListener('mouseenter', scheduleProfileOpen);
-    btn.addEventListener('mouseleave', scheduleProfileClose);
-    btn.addEventListener('click', (e) => {
+  if (cloudUserNameBtn) {
+    cloudUserNameBtn.addEventListener('mouseenter', scheduleProfileOpen);
+    cloudUserNameBtn.addEventListener('mouseleave', scheduleProfileClose);
+    cloudUserNameBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       const isOpen = profilePopover && !profilePopover.classList.contains('hidden');
       if (isOpen && profilePinned) closeProfilePopover();
       else openProfilePopover(true);
     });
-  });
+  }
 
   if (profilePopover) {
     profilePopover.addEventListener('mouseenter', () => {

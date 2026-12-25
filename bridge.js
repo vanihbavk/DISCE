@@ -647,6 +647,38 @@
     }
   };
 
+  let guestPinged = false;
+  function getOrCreateGuestId() {
+    const KEY = 'disce_guest_id';
+    try {
+      const existing = localStorage.getItem(KEY) || '';
+      if (/^[0-9a-f]{16,64}$/i.test(existing)) return existing.toLowerCase();
+      const bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      const id = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem(KEY, id);
+      return id;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  window.axiomGuestPing = () => {
+    if (guestPinged) return;
+    const isLocal = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') && !new URLSearchParams(location.search).has('auth');
+    if (isLocal) return;
+    const guestId = getOrCreateGuestId();
+    if (!guestId) return;
+    guestPinged = true;
+    fetch('/api/guest/ping', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guestId }),
+      cache: 'no-store',
+      keepalive: true,
+    }).catch(() => {});
+  };
+
   // ---- Level & language pack data ----
   window.axiomLoadLevel = async (levelId) => {
     if (levelDataCache.has(levelId)) return levelDataCache.get(levelId);
