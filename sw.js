@@ -1,7 +1,7 @@
 'use strict';
 
 // Keep DATA_CACHE_NAME in index.html's warmContentCache() in sync when bumping APP_CACHE.
-const APP_CACHE = 'disce-app-v2026.12.25.6';
+const APP_CACHE = 'disce-app-c0ad4d4c';
 const DATA_CACHE = `${APP_CACHE}-data`;
 const PACK_CACHE = 'disce-lang-packs';
 const AUDIO_CACHE = 'disce-audio-v1';

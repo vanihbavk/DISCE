@@ -3627,6 +3627,40 @@
     font-size: inherit;
     color: inherit;
   }
+  .bs-details {
+    margin: 12px 0;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-subtle);
+    overflow: hidden;
+  }
+  .bs-details > summary {
+    cursor: pointer;
+    padding: 9px 14px;
+    font-weight: 600;
+    font-size: 13.5px;
+    color: var(--fg);
+    user-select: none;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .bs-details > summary::-webkit-details-marker { display: none; }
+  .bs-details > summary::before {
+    content: '▸';
+    font-size: 11px;
+    color: var(--fg-muted);
+    transition: transform 0.15s ease;
+  }
+  .bs-details[open] > summary::before { transform: rotate(90deg); }
+  .bs-details[open] > summary { border-bottom: 1px solid var(--border); }
+  .bs-details-body {
+    padding: 12px 14px;
+    background: var(--bg);
+  }
+  .bs-details-body > :first-child { margin-top: 0; }
+  .bs-details-body > :last-child { margin-bottom: 0; }
   .bs-code-ide {
     background: var(--ide-bg);
     color: var(--ide-fg);
@@ -10641,7 +10675,7 @@
     }
 
     function formatBsCodeBlock(item) {
-      const ideHtml = renderIdeCodeFrame(item.code, item.lang);
+      const ideHtml = renderIdeCodeFrame(item.code, item.lang, item.flags || '');
       if (ideHtml) return ideHtml;
       if (String(item.lang || '').toLowerCase() === 'pseudo') {
         return (
@@ -10697,16 +10731,23 @@
       const codeTokens = [];
       const svgTokens = [];
       const mathTokens = [];
+      const detailsTokens = [];
 
       let src = String(md || '').replace(/\r\n/g, '\n');
-      src = src.replace(/```([a-zA-Z0-9_+-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
-        const cleanLang = (lang || '').trim() || 'text';
-        codeTokens.push({ lang: cleanLang, code: code.replace(/\n$/, '') });
+      src = src.replace(/```([^\n`]*)\n([\s\S]*?)```/g, (_, info, code) => {
+        const parts = String(info || '').trim().split(/\s+/).filter(Boolean);
+        const cleanLang = parts[0] || 'text';
+        const flags = parts.slice(1).join(' ');
+        codeTokens.push({ lang: cleanLang, flags, code: code.replace(/\n$/, '') });
         return `\n\n@@BSCODE${codeTokens.length - 1}@@\n\n`;
       });
       src = src.replace(/:::lang\[([^\]]*)\]\n([\s\S]*?)\n:::/g, (_, lbl, body) => {
         langTokens.push({ lbl: lbl.trim() || 'Language-specific', body: body.trim() });
         return `\n\n@@BSLANG${langTokens.length - 1}@@\n\n`;
+      });
+      src = src.replace(/<details\b[^>]*>\s*<summary\b[^>]*>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/gi, (_, sum, body) => {
+        detailsTokens.push({ summary: sum.trim(), body: body.trim() });
+        return `\n\n@@BSDETAILS${detailsTokens.length - 1}@@\n\n`;
       });
       src = src.replace(/<svg\b[\s\S]*?<\/svg>/gi, m => {
         svgTokens.push(m);
@@ -10716,6 +10757,7 @@
         mathTokens.push(`<div class="math-block">${renderMathInline(inner.trim(), true)}</div>`);
         return `\n\n@@BSMATH${mathTokens.length - 1}@@\n\n`;
       });
+      src = src.replace(/([^\n])\n(\|[^\n]+\|\n\|[\s:|-]+\|)/g, '$1\n\n$2');
 
       const chunks = src.split(/\n{2,}/);
       for (const raw of chunks) {
@@ -10744,6 +10786,16 @@
           blocks.push(formatBsCodeBlock(codeTokens[Number(m[1])]));
           continue;
         }
+        if ((m = chunk.match(/^@@BSDETAILS(\d+)@@$/))) {
+          const item = detailsTokens[Number(m[1])];
+          blocks.push(
+            `<details class="bs-details">` +
+              `<summary>${formatInline(item.summary)}</summary>` +
+              `<div class="bs-details-body">${renderBsBlocks(item.body)}</div>` +
+            `</details>`
+          );
+          continue;
+        }
         const tbl = tryRenderPipeTable(chunk);
         if (tbl) { blocks.push(tbl); continue; }
 
@@ -10767,6 +10819,16 @@
           if ((m = ln.match(/^@@BSMATH(\d+)@@$/))) { blocks.push(mathTokens[Number(m[1])]); i++; continue; }
           if ((m = ln.match(/^@@BSCODE(\d+)@@$/))) {
             blocks.push(formatBsCodeBlock(codeTokens[Number(m[1])]));
+            i++; continue;
+          }
+          if ((m = ln.match(/^@@BSDETAILS(\d+)@@$/))) {
+            const item = detailsTokens[Number(m[1])];
+            blocks.push(
+              `<details class="bs-details">` +
+                `<summary>${formatInline(item.summary)}</summary>` +
+                `<div class="bs-details-body">${renderBsBlocks(item.body)}</div>` +
+              `</details>`
+            );
             i++; continue;
           }
           if (/^(?:-{3,}|\*{3,})$/.test(ln)) {
@@ -10802,7 +10864,7 @@
           while (i < lines.length) {
             const curRaw = lines[i];
             const cur = curRaw.trim();
-            if (!cur || /^(?:-{3,}|\*{3,})$/.test(cur) || /^#{1,4}\s+/.test(cur) || /^>/.test(cur) || /^[ \t]*(?:[-*]|\d+\.)\s+/.test(curRaw) || /^@@BS(LANG|SVG|MATH|CODE)\d+@@$/.test(cur)) break;
+            if (!cur || /^(?:-{3,}|\*{3,})$/.test(cur) || /^#{1,4}\s+/.test(cur) || /^>/.test(cur) || /^[ \t]*(?:[-*]|\d+\.)\s+/.test(curRaw) || /^@@BS(LANG|SVG|MATH|CODE|DETAILS)\d+@@$/.test(cur)) break;
             para.push(cur);
             i++;
           }
