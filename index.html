@@ -3147,6 +3147,8 @@
     margin-left: auto;
     flex-shrink: 0;
   }
+  .bs-lang-tag + .bs-item-read,
+  .bs-opt-tag + .bs-item-read { margin-left: 0; }
   .bs-list {
     flex: 1;
     min-height: 0;
@@ -10707,7 +10709,7 @@
         `<button type="button" class="${s.id === activeId ? 'bs-item active' : 'bs-item'}" data-id="${escapeHtml(s.id)}">` +
           `<span>${escapeHtml(s.title)}</span>` +
           (showLangTag ? langTagHtml(s.lang) : '') +
-          (s.optional ? `<span class="bs-opt-tag" title="Optional deep dive / systems detail — safe to skip on first DSA pass">OPT</span>` : '') +
+          (s.optional ? `<span class="bs-opt-tag" title="Optional deep dive / systems detail — safe to skip on first DSA pass">O</span>` : '') +
           (state.readSheets[s.id] ? `<span class="bs-item-read" aria-hidden="true">✓</span>` : '') +
         `</button>`
       ).join('');
