@@ -8057,7 +8057,6 @@
     stopDrillWatchers();
     try { window.axiomSetFullscreen(false); } catch (_) {}
     state.mode = 'levels';
-    if (typeof window.__disceRunPendingSwReload === 'function') window.__disceRunPendingSwReload();
     authGateScreen.classList.add('hidden');
     topbar.classList.remove('hidden');
     settingsPopover.classList.add('hidden');
@@ -8113,7 +8112,6 @@
     try { window.axiomSetFullscreen(false); } catch (_) {}
     const elapsed = Date.now() - state.drillStartMs;
     state.mode = 'result';
-    if (typeof window.__disceRunPendingSwReload === 'function') window.__disceRunPendingSwReload();
     settingsPopover.classList.add('hidden');
     judgeModal.classList.add('hidden');
     $('fsWarnModal').classList.add('hidden');
@@ -10831,7 +10829,16 @@
       return new Set(arr);
     }
 
+    function isSectionHiddenByLangs(secName) {
+      const sel = getSelectedLangSet();
+      if (secName === 'Object-Oriented Programming') return sel.size === 1 && sel.has('c');
+      if (secName === 'Language Foundations') return sel.size === 0;
+      return false;
+    }
+
     function sheetMatchesSelectedLangs(sh) {
+      const tObj = topicMap && topicMap.get(sh.topic);
+      if (tObj && isSectionHiddenByLangs(tObj.section || 'Foundations')) return false;
       const sel = getSelectedLangSet();
       const l = (sh.lang || 'pseudo').toLowerCase();
       if (!l || l === 'pseudo' || l === 'all') return true;
@@ -10898,6 +10905,11 @@
     function updateSectionProgressBars() {
       if (!hubGrid || !topics || !sheets) return;
       const sel = getSelectedLangSet();
+      const secBlocks = hubGrid.querySelectorAll('.bs-sec-block[data-sec]');
+      for (const blk of secBlocks) {
+        const secName = blk.getAttribute('data-sec');
+        blk.classList.toggle('hidden', isSectionHiddenByLangs(secName));
+      }
       const cards = hubGrid.querySelectorAll('.bs-topic-card[data-topic-lang]');
       for (const card of cards) {
         const tl = (card.getAttribute('data-topic-lang') || '').toLowerCase();
@@ -11034,6 +11046,7 @@
         if (!secTopics.length) continue;
         const block = document.createElement('div');
         block.className = 'bs-sec-block';
+        block.setAttribute('data-sec', secName);
         const hdr = document.createElement('div');
         hdr.className = 'bs-sec-hdr';
         hdr.textContent = secName;
@@ -11108,6 +11121,17 @@
         return;
       }
       const sh = pool.find(s => s.id === id) || pool[0];
+      if (typeof sh.body !== 'string') {
+        readerEl.innerHTML = '<div class="bs-empty">Loading chapter…</div>';
+        loadTopicBodies(sh.topic).then(() => {
+          if (state.mode === 'sheets-read' && activeTopicId === sh.topic) {
+            selectSheet(sh.id, skipSync);
+          }
+        }).catch(err => {
+          readerEl.innerHTML = `<div class="bs-empty">Could not load chapter: ${escapeHtml(err && err.message ? err.message : String(err))}</div>`;
+        });
+        return;
+      }
       activeId = sh.id;
       state.bsCat = activeTopicId;
       state.bsSheetId = activeId;
@@ -11263,11 +11287,14 @@
       searchDrop.classList.remove('hidden');
     }
 
+    const loadedTopics = new Set();
+    const topicLoading = new Map();
+
     async function loadSheets() {
       if (topics && sheets) return;
       if (loading) return loading;
       _bsHtmlCache.clear();
-      loading = fetch('./data/sheets.json?v=202612253', { cache: 'no-cache' })
+      loading = fetch('./data/sheets_index.json')
         .then(r => {
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           return r.json();
@@ -11279,8 +11306,7 @@
           topicMap = new Map(topics.map(t => [t.id, t]));
           let allWords = 0, coreSheets = 0, coreWords = 0;
           for (const s of sheets) {
-            const clean = String(s.body || '').replace(/<svg[\s\S]*?<\/svg>/gi, ' ');
-            const wc = (clean.match(/\b\w+\b/g) || []).length;
+            const wc = typeof s.wc === 'number' ? s.wc : 0;
             s._wc = wc;
             allWords += wc;
             if (!s.optional) {
@@ -11310,6 +11336,34 @@
       return loading;
     }
 
+    async function loadTopicBodies(topicId) {
+      if (!topicId) return;
+      if (loadedTopics.has(topicId)) return;
+      if (topicLoading.has(topicId)) return topicLoading.get(topicId);
+      const p = fetch(`./data/sheets_by_topic/${encodeURIComponent(topicId)}.json`)
+        .then(r => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
+        })
+        .then(bodyMap => {
+          if (Array.isArray(sheets) && bodyMap && typeof bodyMap === 'object') {
+            for (const s of sheets) {
+              if (s.topic === topicId && Object.prototype.hasOwnProperty.call(bodyMap, s.id)) {
+                s.body = bodyMap[s.id];
+              }
+            }
+          }
+          loadedTopics.add(topicId);
+          topicLoading.delete(topicId);
+        })
+        .catch(err => {
+          topicLoading.delete(topicId);
+          throw err;
+        });
+      topicLoading.set(topicId, p);
+      return p;
+    }
+
     async function openBriefHub(skipSync = false) {
       if (state.mode === 'drill') return;
       state.mode = 'sheets-hub';
@@ -11317,6 +11371,9 @@
       syncHideOptionalUI();
       readerScreen.classList.add('hidden');
       hubScreen.classList.remove('hidden');
+      if (!topics || !sheets) {
+        hubGrid.innerHTML = '<div class="bs-empty">Loading Level -1…</div>';
+      }
       try {
         await loadSheets();
         renderHub();
@@ -11353,6 +11410,9 @@
       readerScreen.classList.remove('hidden');
       readerScreen.classList.add('bs-sidebar-collapsed');
       syncBsSidebarUI();
+      if (!topics || !sheets || !loadedTopics.has(topicId)) {
+        readerEl.innerHTML = '<div class="bs-empty">Loading chapters…</div>';
+      }
       try {
         await loadSheets();
         const tObj = topicById(topicId) || (topics && topics[0]);
@@ -11370,6 +11430,8 @@
         const pool = sheetsForTopic(activeTopicId, true);
         activeId = (sheetId && pool.some(s => s.id === sheetId)) ? sheetId : (pool[0] ? pool[0].id : null);
         renderList();
+        await loadTopicBodies(tObj.id);
+        if (state.mode !== 'sheets-read' || activeTopicId !== tObj.id) return;
         if (pool.length) selectSheet(activeId, skipSync);
         else readerEl.innerHTML = hideOptional ? '<div class="bs-empty">All chapters in this topic are marked optional and currently hidden.</div>' : '<div class="bs-empty">No sheets in this topic.</div>';
       } catch (err) {
@@ -11720,51 +11782,104 @@
 </script>
 <script>
 if ('serviceWorker' in navigator) {
-  let reloading = false;
-  let pendingSwReload = false;
   let lastSwCheck = Date.now();
-  const hadController = Boolean(navigator.serviceWorker.controller);
-  function triggerSwReload() {
-    if (reloading) return;
-    let lastReload = 0;
-    try { lastReload = Number(sessionStorage.getItem('disce_sw_reloaded_at') || '0'); } catch (_) {}
-    if (Date.now() - lastReload < 15000) return;
-    try { sessionStorage.setItem('disce_sw_reloaded_at', String(Date.now())); } catch (_) {}
-    try { if (typeof window.__disceFlushSave === 'function') window.__disceFlushSave(); } catch (_) {}
-    reloading = true;
-    window.location.reload();
-  }
-  window.__disceRunPendingSwReload = () => {
-    if (!pendingSwReload) return;
-    if (typeof window.__disceInDrill === 'function' && window.__disceInDrill()) return;
-    pendingSwReload = false;
-    triggerSwReload();
-  };
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController || reloading) return;
-    if (typeof window.__disceInDrill === 'function' && window.__disceInDrill()) {
-      pendingSwReload = true;
-      return;
-    }
-    triggerSwReload();
-  });
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
-    reg.update().catch(() => {});
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        if (pendingSwReload && !(typeof window.__disceInDrill === 'function' && window.__disceInDrill())) {
-          pendingSwReload = false;
-          triggerSwReload();
-          return;
-        }
-        if (Date.now() - lastSwCheck > 5 * 60 * 1000) {
-          lastSwCheck = Date.now();
-          reg.update().catch(() => {});
-        }
+      if (document.visibilityState === 'visible' && Date.now() - lastSwCheck > 15 * 60 * 1000) {
+        lastSwCheck = Date.now();
+        reg.update().catch(() => {});
       }
     });
   }).catch(() => {});
 }
+
+// Background content cache warmer: silently caches DSA levels, language starter bundles,
+// and Level -1 chapters into Cache Storage when missing (never touches compilers or music).
+(function () {
+  const DATA_CACHE_NAME = 'disce-app-v2026.12.25.6-data';
+  const idle = (fn) => (typeof requestIdleCallback === 'function'
+    ? requestIdleCallback(fn, { timeout: 3000 })
+    : setTimeout(fn, 120));
+
+  async function warmContentCache() {
+    if (typeof caches === 'undefined') return;
+    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (conn && (conn.saveData || /(^|-)2g$/i.test(conn.effectiveType || ''))) return;
+
+    let cache;
+    try {
+      cache = await caches.open(DATA_CACHE_NAME);
+    } catch (_) {
+      return;
+    }
+
+    async function ensureCached(url, parseJson = false) {
+      const req = new Request(url);
+      try {
+        const hit = await cache.match(req);
+        if (hit) return parseJson ? hit.clone().json().catch(() => null) : null;
+        const res = await fetch(req);
+        if (res && res.ok) {
+          const forCache = res.clone();
+          cache.put(req, forCache).catch(() => {});
+          return parseJson ? res.json().catch(() => null) : null;
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    // 1. Ensure sheets index + levels list first
+    const [, idxData] = await Promise.all([
+      ensureCached('./data/levels.json'),
+      ensureCached('./data/sheets_index.json', true),
+    ]);
+
+    // 2. Build full list of missing data URLs (DSA levels, lang bundles, Level -1 topic chunks, test suites)
+    const levels = ['l0', 'l1', 'l2', 'l3', 'l4', 'l5', 'l6', 'l7'];
+    const langs = ['cpp', 'java', 'js'];
+    const urls = [];
+    for (const l of levels) urls.push(`./data/${l}.json`);
+    for (const lang of langs) {
+      for (const l of levels) urls.push(`./data/lang/${lang}/${l}.json`);
+    }
+    if (idxData && Array.isArray(idxData.topics)) {
+      for (const t of idxData.topics) {
+        if (t && t.id) urls.push(`./data/sheets_by_topic/${encodeURIComponent(t.id)}.json`);
+      }
+    }
+    for (const l of levels) urls.push(`./compiler/tests/${l}.json`);
+    for (const lang of langs) {
+      for (const l of levels) urls.push(`./compiler/tests/lang/${lang}/${l}.json`);
+    }
+
+    // 3. Filter to only URLs missing from Cache Storage
+    const missing = [];
+    for (const u of urls) {
+      try {
+        const hit = await cache.match(new Request(u));
+        if (!hit) missing.push(u);
+      } catch (_) {}
+    }
+    if (!missing.length) return;
+
+    // 4. Gently fetch missing files 2 at a time, yielding between batches
+    let idx = 0;
+    async function nextBatch() {
+      const slice = missing.slice(idx, idx + 2);
+      idx += 2;
+      if (!slice.length) return;
+      await Promise.all(slice.map((u) => ensureCached(u)));
+      if (idx < missing.length) {
+        setTimeout(() => idle(() => { nextBatch(); }), 80);
+      }
+    }
+    idle(() => { nextBatch(); });
+  }
+
+  const startWarm = () => setTimeout(() => idle(() => { warmContentCache().catch(() => {}); }), 1500);
+  if (document.readyState === 'complete') startWarm();
+  else window.addEventListener('load', startWarm, { once: true });
+})();
 </script>
 </body>
 </html>

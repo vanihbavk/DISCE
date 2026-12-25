@@ -1,6 +1,7 @@
 'use strict';
 
-const APP_CACHE = 'disce-app-v2026.12.25.5';
+// Keep DATA_CACHE_NAME in index.html's warmContentCache() in sync when bumping APP_CACHE.
+const APP_CACHE = 'disce-app-v2026.12.25.6';
 const DATA_CACHE = `${APP_CACHE}-data`;
 const PACK_CACHE = 'disce-lang-packs';
 const AUDIO_CACHE = 'disce-audio-v1';
@@ -64,6 +65,9 @@ self.addEventListener('install', (event) => {
       )
     )
   );
+  // One-time force activation for this final release so clients on v2026.12.25.5
+  // refresh into the new shell (which removes the controllerchange auto-reload loop).
+  // Remove skipWaiting() and clients.claim() on future bumps for fully silent updates.
   self.skipWaiting();
 });
 
