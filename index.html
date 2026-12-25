@@ -4343,6 +4343,151 @@
     opacity: 0.65;
     letter-spacing: 0.06em;
   }
+
+  /* ── Refined Radius Scale (6 / 8 / 10 / 12px) & Crisp Non-Cartoony Motion ── */
+  @keyframes disceSlideInLeft {
+    from { opacity: 0; transform: translateX(-12px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes discePopIn {
+    from { opacity: 0; transform: translateY(-5px) scale(0.985); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes discePopInCentered {
+    from { opacity: 0; transform: translate(-50%, -5px) scale(0.985); }
+    to   { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  }
+  @keyframes disceFadeIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+  @keyframes disceModalIn {
+    from { opacity: 0; transform: translateY(6px) scale(0.975); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes disceContentIn {
+    from { opacity: 0; transform: translateY(5px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Softer, cohesive corners */
+  .level-card,
+  .bs-topic-card {
+    border-radius: 10px;
+    transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease;
+  }
+  .level-card:hover,
+  .bs-topic-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+  }
+  html[data-theme="light"] .level-card:hover,
+  html[data-theme="light"] .bs-topic-card:hover {
+    box-shadow: 0 6px 16px rgba(24, 24, 23, 0.08);
+  }
+  .level-card:active,
+  .bs-topic-card:active {
+    transform: translateY(0) scale(0.99);
+  }
+
+  .drill-hero-btn,
+  .auth-gate-submit,
+  .auth-guest-btn,
+  .auth-gate-input {
+    border-radius: 9px;
+  }
+  .drill-hero-btn {
+    transition: opacity 0.15s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
+  }
+  .drill-hero-btn:hover {
+    transform: translateY(-1.5px);
+    box-shadow: 0 6px 18px rgba(72, 201, 138, 0.22);
+  }
+  .drill-hero-btn:active,
+  .drill-top-btn:active,
+  .auth-gate-submit:active,
+  .auth-guest-btn:active {
+    transform: translateY(0) scale(0.985);
+  }
+
+  .bs-search-input,
+  .bs-langs-btn,
+  .drill-top-btn,
+  .icon-btn,
+  .bs-bar-back {
+    border-radius: 7px;
+  }
+  .bs-run-btn,
+  .bs-copy-btn,
+  .bs-lf-btn,
+  .bs-lang-opt {
+    border-radius: 6px;
+  }
+
+  .bs-code-ide,
+  .bs-pseudo,
+  .bs-callout {
+    border-radius: 10px;
+  }
+  .bs-lang-box,
+  .bs-trace {
+    border-radius: 8px;
+  }
+
+  .bs-langs-pop,
+  .bs-search-drop,
+  .settings-popover,
+  .lofi-popover {
+    border-radius: 10px;
+    animation: discePopIn 150ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform-origin: top right;
+  }
+  .bs-search-drop { transform-origin: top center; }
+
+  .profile-popover {
+    border-radius: 12px;
+    animation: discePopInCentered 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform-origin: top center;
+  }
+
+  .judge-modal,
+  .auth-gate-card {
+    border-radius: 12px;
+    animation: disceModalIn 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .modal-backdrop {
+    animation: disceFadeIn 140ms ease-out;
+  }
+
+  /* Crisp Index / Sidebar & Chapter entry motion */
+  .bs-side,
+  .sidebar {
+    animation: disceSlideInLeft 190ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .bs-reader-inner {
+    animation: disceContentIn 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .bs-sec-block {
+    animation: disceContentIn 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  #levelsBtn {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  #levelTag {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 </style>
 </head>
 <body>
