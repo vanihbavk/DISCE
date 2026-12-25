@@ -10831,7 +10831,7 @@
 
     function isSectionHiddenByLangs(secName) {
       const sel = getSelectedLangSet();
-      if (secName === 'Object-Oriented Programming') return sel.size === 1 && sel.has('c');
+      if (secName === 'Object-Oriented Programming') return sel.size === 0 || (sel.size === 1 && sel.has('c'));
       if (secName === 'Language Foundations') return sel.size === 0;
       return false;
     }
