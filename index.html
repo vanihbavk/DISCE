@@ -2977,9 +2977,50 @@
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--ide-green);
-    margin: 0 0 10px;
+    margin: 0 0 8px;
     padding-bottom: 6px;
     border-bottom: 1px solid var(--border);
+  }
+  .bs-sec-prog {
+    margin: 0 0 12px;
+  }
+  .bs-sec-prog-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 5px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--fg-muted);
+    letter-spacing: 0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+  .bs-sec-prog-sheets {
+    color: var(--fg);
+    font-weight: 600;
+  }
+  .bs-sec-prog-words {
+    color: var(--fg-muted);
+    transition: opacity 0.18s ease;
+  }
+  .bs-sec-prog-track {
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--bg-elev, rgba(255, 255, 255, 0.06));
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .bs-sec-prog-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: var(--ide-green);
+    transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  html[data-theme="dark"] .bs-sec-prog-fill {
+    background: #48c98a;
   }
   .bs-topic-card {
     width: 100%;
@@ -5047,8 +5088,8 @@
     }
   }
   const MAX_DRILL_HISTORY = 30;
-  const CORE_SHEETS_TOTAL = 247;
-  const OPT_SHEETS_TOTAL = 133;
+  const CORE_SHEETS_TOTAL = 238;
+  const OPT_SHEETS_TOTAL = 166;
   const VALID_LANGS = new Set(['c', 'js', 'cpp', 'java', 'python']);
   function sanitizeObjectMap(obj) {
     const out = {};
@@ -10445,6 +10486,32 @@
       return all.filter(s => (!hideOptional || !s.optional) && sheetMatchesLang(s, activeLang));
     }
 
+    function updateSectionProgressBars() {
+      if (!hubGrid || !topics || !sheets) return;
+      const bars = hubGrid.querySelectorAll('.bs-sec-prog[data-sec]');
+      for (const bar of bars) {
+        const secName = bar.getAttribute('data-sec');
+        const secTopicIds = new Set(
+          topics.filter(t => (t.section || 'Foundations') === secName).map(t => t.id)
+        );
+        let total = 0, read = 0, words = 0;
+        for (const s of sheets) {
+          if (!secTopicIds.has(s.topic)) continue;
+          if (hideOptional && s.optional) continue;
+          total++;
+          words += s._wc || 0;
+          if (state.readSheets && state.readSheets[s.id]) read++;
+        }
+        const pct = total > 0 ? Math.min(100, (read / total) * 100) : 0;
+        const shEl = bar.querySelector('.bs-sec-prog-sheets');
+        const wEl = bar.querySelector('.bs-sec-prog-words');
+        const fillEl = bar.querySelector('.bs-sec-prog-fill');
+        if (shEl) shEl.textContent = `${read} / ${total} sheets`;
+        if (wEl) wEl.textContent = `${words.toLocaleString()} words`;
+        if (fillEl) fillEl.style.width = `${pct.toFixed(1)}%`;
+      }
+    }
+
     function syncHideOptionalUI() {
       const btns = [hideOptGlobalBtn, hideOptSideBtn];
       for (const b of btns) {
@@ -10470,6 +10537,7 @@
           statsPillEl.textContent = `${sCount} sheets · ${wCount.toLocaleString()} words`;
         }
       }
+      updateSectionProgressBars();
     }
 
     function toggleHideOptional() {
@@ -10540,6 +10608,16 @@
         hdr.className = 'bs-sec-hdr';
         hdr.textContent = secName;
         block.appendChild(hdr);
+        const prog = document.createElement('div');
+        prog.className = 'bs-sec-prog';
+        prog.setAttribute('data-sec', secName);
+        prog.innerHTML =
+          `<div class="bs-sec-prog-meta">` +
+            `<span class="bs-sec-prog-sheets">0 / 0 sheets</span>` +
+            `<span class="bs-sec-prog-words">0 words</span>` +
+          `</div>` +
+          `<div class="bs-sec-prog-track"><div class="bs-sec-prog-fill"></div></div>`;
+        block.appendChild(prog);
         const grid = document.createElement('div');
         grid.className = 'level-grid';
         for (const t of secTopics) {
@@ -10556,6 +10634,7 @@
         block.appendChild(grid);
         hubGrid.appendChild(block);
       }
+      updateSectionProgressBars();
     }
 
     function renderLangFilter() {
@@ -10752,7 +10831,7 @@
       if (topics && sheets) return;
       if (loading) return loading;
       _bsHtmlCache.clear();
-      loading = fetch('./data/sheets.json', { cache: 'no-cache' })
+      loading = fetch('./data/sheets.json?v=202612252', { cache: 'no-cache' })
         .then(r => {
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           return r.json();
@@ -10766,6 +10845,7 @@
           for (const s of sheets) {
             const clean = String(s.body || '').replace(/<svg[\s\S]*?<\/svg>/gi, ' ');
             const wc = (clean.match(/\b\w+\b/g) || []).length;
+            s._wc = wc;
             allWords += wc;
             if (!s.optional) {
               coreSheets++;
