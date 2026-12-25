@@ -2326,19 +2326,6 @@
   }
   html[data-theme="light"] .guest-pill-signup { color: #f6f3eb; }
   .guest-pill-signup:hover { opacity: 0.88; }
-  .level-card-lock {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    color: var(--fg-muted);
-    font-size: 11px;
-    letter-spacing: 0.02em;
-  }
-  .level-card-lock svg {
-    width: 12px;
-    height: 12px;
-    flex-shrink: 0;
-  }
   @media (max-width: 640px) {
     .auth-gate-card { padding: 26px 20px 22px; }
     .auth-input { font-size: 16px; }
@@ -4155,7 +4142,7 @@
       <div id="authGuestBlock">
         <div class="auth-gate-divider"><span>or</span></div>
         <button type="button" class="auth-guest-btn" id="guestModeBtn">Guest Mode</button>
-        <div class="auth-guest-sub">Browse Level -1 free &middot; No account needed</div>
+        <div class="auth-guest-sub">Full access &middot; Local save only &middot; No account needed</div>
       </div>
     </div>
   </section>
@@ -4180,7 +4167,7 @@
           <a href="mailto:vanihbavk@gmail.com">vanihbavk@gmail.com</a>
           <span style="opacity:0.68;"> &middot; Feature requests, bug reports &amp; feedback</span>
         </div>
-        <div class="home-footer-version">DISCE v2026.12.24</div>
+        <div class="home-footer-version">DISCE v2026.12.25</div>
       </footer>
     </div>
   </section>
@@ -4483,10 +4470,10 @@
 
 <div class="modal-backdrop hidden" id="guestGateModal" role="dialog" aria-modal="true" aria-labelledby="guestGateTitle">
   <div class="judge-modal" style="max-width:380px;">
-    <div class="prob-meta" id="guestGateTitle" style="margin:0;">SIGN UP REQUIRED</div>
-    <div class="judge-modal-sub" id="guestGateSub" style="letter-spacing:0.02em;line-height:1.55;">Level -1 is free in Guest Mode. Create a free account (no email needed) to unlock this feature and sync your progress.</div>
+    <div class="prob-meta" id="guestGateTitle" style="margin:0;">GUEST MODE</div>
+    <div class="judge-modal-sub" id="guestGateSub" style="letter-spacing:0.02em;line-height:1.55;">You have full access in Guest Mode, with progress saved locally on this device. Sign-up is only to count users so we can scale servers and plan expenses, never to collect or sell data &mdash; plus it syncs your progress across devices.</div>
     <div class="result-actions">
-      <button type="button" class="back-link-btn" id="guestGateCancelBtn">Not now</button>
+      <button type="button" class="back-link-btn" id="guestGateCancelBtn">Continue as Guest</button>
       <button type="button" class="guest-pill-signup" id="guestGateSignUpBtn" style="height:34px;padding:0 16px;font-size:11.5px;">Sign Up Free</button>
     </div>
     <div style="text-align:center;margin-top:8px;">
@@ -4953,10 +4940,6 @@
   const GUEST_MODE_KEY = 'disce_guest_mode';
   const RESUME_PULL_THROTTLE_MS = 10000;
 
-  function isGuestOnly() {
-    return guestMode && !cloudSignedIn;
-  }
-
   function setGuestMode(active) {
     guestMode = Boolean(active);
     try {
@@ -4965,11 +4948,7 @@
     } catch (_) {}
   }
 
-  function showGuestSignUpModal(featureName = 'this feature') {
-    const sub = $('guestGateSub');
-    if (sub) {
-      sub.textContent = `Level -1 is free in Guest Mode. Create a free account (no email needed) to unlock ${featureName} and sync your progress.`;
-    }
+  function showGuestWelcomeModal() {
     $('guestGateModal').classList.remove('hidden');
   }
 
@@ -7196,10 +7175,6 @@
 
   let pendingResetLevel = null;
   function openLevelResetModal(lvl) {
-    if (isGuestOnly()) {
-      showGuestSignUpModal('level progress & resets');
-      return;
-    }
     pendingResetLevel = lvl;
     const sub = $('levelResetSub');
     if (sub) {
@@ -7233,13 +7208,11 @@
   function renderLevels() {
     const grid = $('levelGrid');
     grid.innerHTML = '';
-    const guestLocked = isGuestOnly();
-    const lockSvg = '<svg width="12" height="12" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
     LEVELS.forEach(lvl => {
       const solvedArr = Array.isArray(state.solved[lvl.id]) ? state.solved[lvl.id] : [];
       const solvedCnt = solvedArr.filter(Boolean).length;
       const pb = getLevelBestMs(lvl.id, state.lang);
-      const hasPb = !guestLocked && typeof pb === 'number' && pb >= 0;
+      const hasPb = typeof pb === 'number' && pb >= 0;
       const targetMs = (lvl.target_minutes || 0) * 60000;
       const underTarget = hasPb && targetMs > 0 && pb <= targetMs;
       const langBadge = langShortBadge(state.lang);
@@ -7247,25 +7220,22 @@
       card.className = 'level-card';
       card.innerHTML = `
         <button type="button" class="level-card-main">
-          <div class="level-card-top"${guestLocked ? '' : ' style="padding-right:30px;"'}>
+          <div class="level-card-top" style="padding-right:30px;">
             <span class="level-card-code">${escapeHtml(lvl.code)}</span>
-            <span class="level-card-prog">${guestLocked ? `<span class="level-card-lock">${lockSvg}<span>${lvl.count} problems</span></span>` : `${solvedCnt} / ${lvl.count} solved`}</span>
+            <span class="level-card-prog">${solvedCnt} / ${lvl.count} solved</span>
           </div>
           <div class="level-card-title">${escapeHtml(lvl.title)}</div>
           ${hasPb ? `<div class="level-card-footer"><span></span><span class="level-card-best${underTarget ? ' under' : ''}">Best (${escapeHtml(langBadge)}): ${escapeHtml(formatCompactTime(pb))}${underTarget ? ' ✓' : ''}</span></div>` : ''}
         </button>
-        ${guestLocked ? '' : `<button type="button" class="level-reset-btn level-card-reset" title="Master Reset ${escapeHtml(lvl.code)}" aria-label="Master Reset ${escapeHtml(lvl.code)}">
+        <button type="button" class="level-reset-btn level-card-reset" title="Master Reset ${escapeHtml(lvl.code)}" aria-label="Master Reset ${escapeHtml(lvl.code)}">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-        </button>`}
+        </button>
       `;
       card.querySelector('.level-card-main').onclick = () => openLevel(lvl);
-      const resetBtn = card.querySelector('.level-reset-btn');
-      if (resetBtn) {
-        resetBtn.onclick = (e) => {
-          e.stopPropagation();
-          openLevelResetModal(lvl);
-        };
-      }
+      card.querySelector('.level-reset-btn').onclick = (e) => {
+        e.stopPropagation();
+        openLevelResetModal(lvl);
+      };
       grid.appendChild(card);
     });
   }
@@ -7315,11 +7285,6 @@
         showLevels();
         return;
       }
-      if (isGuestOnly()) {
-        showLevels();
-        showGuestSignUpModal(`${lvl.code} (${lvl.title})`);
-        return;
-      }
       if (state.levelId !== lvlId || !state.questions.length) {
         const qs = await window.axiomLoadLevel(lvlId);
         state.levelId = lvlId;
@@ -7346,9 +7311,11 @@
 
   window.addEventListener('hashchange', () => {
     const isLocalTest = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') && !new URLSearchParams(location.search).has('auth');
+    let enteredGuest = false;
     if (!cloudSignedIn && !guestMode && !isLocalTest) {
       if (/^#\/?l-1(?:\/|$)/i.test(location.hash || '')) {
         setGuestMode(true);
+        enteredGuest = true;
         updateCloudPillLocal();
       } else {
         showAuthGate('login');
@@ -7356,6 +7323,7 @@
       }
     }
     if (!isApplyingRoute && state.mode !== 'drill') applyRouteFromHash();
+    if (enteredGuest) showGuestWelcomeModal();
   });
 
   function firstUnsolvedIdx(levelId, total) {
@@ -7426,6 +7394,7 @@
   }
 
   async function enterAfterAuth(isNewUser = false) {
+    const wasGuest = guestMode;
     cloudSignedIn = true;
     setGuestMode(false);
     cloudBaseUpdatedAt = null;
@@ -7433,10 +7402,16 @@
     authGateScreen.classList.add('hidden');
     topbar.classList.remove('hidden');
     if (isNewUser) {
-      resetInMemoryProgress();
-      if (typeof window.axiomClearLocalState === 'function') window.axiomClearLocalState();
-      showLevels();
-      await refreshCloudUI();
+      if (wasGuest) {
+        showLevels();
+        await refreshCloudUI();
+        await pushCloudNow();
+      } else {
+        resetInMemoryProgress();
+        if (typeof window.axiomClearLocalState === 'function') window.axiomClearLocalState();
+        showLevels();
+        await refreshCloudUI();
+      }
     } else {
       await refreshCloudUI();
       await pullCloudOnBoot();
@@ -7484,10 +7459,6 @@
   }
 
   async function openLevel(lvl) {
-    if (isGuestOnly()) {
-      showGuestSignUpModal(`${lvl.code} (${lvl.title})`);
-      return;
-    }
     $('levelError').textContent = `Loading ${lvl.code}...`;
     try {
       const qs = await window.axiomLoadLevel(lvl.id);
@@ -8700,10 +8671,6 @@
   $('shortcutsCloseBtn').onclick = () => $('shortcutsModal').classList.add('hidden');
   $('shortcutsModal').onclick = e => { if (e.target === $('shortcutsModal')) $('shortcutsModal').classList.add('hidden'); };
   $('backupBtn').onclick = () => {
-    if (isGuestOnly()) {
-      showGuestSignUpModal('offline language runtimes');
-      return;
-    }
     if (!$('backupModal').classList.contains('hidden')) {
       pendingPackSwitch = null;
       $('backupModal').classList.add('hidden');
@@ -8723,6 +8690,7 @@
     setGuestMode(true);
     updateCloudPillLocal();
     showLevels();
+    showGuestWelcomeModal();
   };
   $('guestSignUpTopBtn').onclick = () => showAuthGate('register');
   $('guestSignInTopBtn').onclick = () => showAuthGate('login');
@@ -8898,10 +8866,6 @@
     };
   });
   function openDrillPicker() {
-    if (isGuestOnly()) {
-      showGuestSignUpModal('Timed Drill mode');
-      return;
-    }
     if (state.mode === 'drill') return;
     $('drillPickerError').textContent = '';
     const grid = $('drillPickerGrid');
@@ -9093,10 +9057,6 @@
   });
 
   $('miniIdeBtn').onclick = () => {
-    if (isGuestOnly()) {
-      showGuestSignUpModal('the Scratchpad');
-      return;
-    }
     if (state.mode === 'drill') return;
     miniInput.value = getMiniBufferFor(state.miniLang);
     miniInputLoaded = true;
@@ -9302,10 +9262,6 @@
   }
 
   async function openAndRunInScratchpad(lang, rawCode) {
-    if (isGuestOnly()) {
-      showGuestSignUpModal('the interactive Scratchpad');
-      return;
-    }
     if (state.mode === 'drill') return;
     const norm = normalizeCodeLang(lang);
     if (!norm) return;
@@ -9782,12 +9738,6 @@
       }
     };
 
-    window.discePlayAudioAfterInstall = () => {
-      audioErrLabel = '';
-      consecutiveErrors = 0;
-      playTrack(trackIdx, false, true);
-    };
-
     function setPlaying(next) {
       if (next) {
         audioErrLabel = '';
@@ -9811,9 +9761,6 @@
       menuBtn.classList.toggle('open', open);
       menuBtn.setAttribute('aria-expanded', String(open));
     }
-
-    // Audio settings stay strictly local-only; keep hook as a harmless no-op.
-    window.disceSyncAudioSettings = () => {};
 
     btn.onclick = () => setPlaying(!playing);
     btn.addEventListener('contextmenu', (e) => {
@@ -9909,13 +9856,7 @@
             bar.style.width = `${p.pct}%`;
             lbl.textContent = `${p.pct}% · ${p.done}/${p.total} (${p.file})`;
           });
-          const req = pendingPackSwitch && pendingPackSwitch.target === 'audio' ? pendingPackSwitch : null;
-          if (req) pendingPackSwitch = null;
           await renderLangPackList();
-          if (req) {
-            $('backupModal').classList.add('hidden');
-            if (typeof window.discePlayAudioAfterInstall === 'function') window.discePlayAudioAfterInstall();
-          }
         } catch (err) {
           dlBtn.disabled = false;
           dlBtn.textContent = 'Retry';
@@ -10625,7 +10566,7 @@
       return;
     }
 
-    // Unauthenticated visitor: allow Guest Mode (Level -1 free) if resumed or opening a Level -1 link; otherwise show auth gate with Guest Mode button.
+    // Unauthenticated visitor: allow full Guest Mode if resumed or opening a Level -1 link; otherwise show auth gate with Guest Mode button.
     if (!cloudSignedIn) {
       let resumeGuest = false;
       try { resumeGuest = sessionStorage.getItem(GUEST_MODE_KEY) === '1'; } catch (_) {}
@@ -10634,6 +10575,7 @@
         setGuestMode(true);
         await applyRouteFromHash();
         updateCloudPillLocal();
+        showGuestWelcomeModal();
         scheduleWarmup();
         return;
       }
