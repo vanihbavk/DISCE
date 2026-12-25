@@ -144,6 +144,7 @@
     padding: 0 16px;
     border-bottom: 1px solid var(--border);
     background: var(--bg);
+    z-index: 60;
   }
 
   .topbar-center {
@@ -152,7 +153,7 @@
     transform: translateX(-50%);
     display: flex;
     align-items: center;
-    z-index: 2;
+    z-index: 10;
   }
 
   .auth-signin-btn {
@@ -209,7 +210,6 @@
     flex-shrink: 0;
     border: 1px solid var(--border);
   }
-  #homeAuthBar { position: relative; }
   .auth-name {
     max-width: 140px;
     overflow: hidden;
@@ -4209,14 +4209,14 @@
     </div>
     <div class="topbar-center" id="homeAuthBar">
       <div class="auth-user-pill hidden" id="cloudUserPill">
-        <button type="button" id="cloudUserName" class="auth-name auth-name-btn" aria-haspopup="dialog" aria-expanded="false" title="View progress &amp; drill history"></button>
+        <button type="button" id="cloudUserName" class="auth-name auth-name-btn" aria-haspopup="dialog" aria-expanded="false"></button>
         <button type="button" class="auth-icon-btn" id="cloudSyncNowBtn" title="Sync progress" aria-label="Sync progress">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
         </button>
         <button type="button" class="auth-signout-btn" id="cloudSignOutBtn">Sign out</button>
       </div>
       <div class="auth-user-pill hidden" id="guestUserPill">
-        <button type="button" id="guestUserName" class="auth-name auth-name-btn" aria-haspopup="dialog" aria-expanded="false" title="View local progress &amp; drill history">Guest</button>
+        <button type="button" id="guestUserName" class="auth-name auth-name-btn" aria-haspopup="dialog" aria-expanded="false">Guest</button>
         <button type="button" class="guest-pill-signup" id="guestSignUpTopBtn">Sign Up</button>
         <button type="button" class="auth-signout-btn" id="guestSignInTopBtn">Sign in</button>
       </div>
