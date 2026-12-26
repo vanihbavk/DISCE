@@ -1,6 +1,6 @@
 // Service worker registration, cache version housekeeping, and smart background content warming.
 
-const DISCE_CACHE_VER = 'disce-app-0bd6f2d0';
+const DISCE_CACHE_VER = 'disce-app-abe340fb';
 const DISCE_DATA_CACHE = `${DISCE_CACHE_VER}-data`;
 
 // Proactively purge any older app/data caches (keeps static fonts/KaTeX, language compiler packs & audio intact).
