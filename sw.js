@@ -1,21 +1,54 @@
 'use strict';
 
-// Keep DATA_CACHE_NAME in index.html's warmContentCache() in sync when bumping APP_CACHE.
-const APP_CACHE = 'disce-app-v2026.12.26.1';
+// Keep DISCE_CACHE_VER in js/sw-bootstrap.js in sync when bumping APP_CACHE.
+const APP_CACHE = 'disce-app-10ef2cb8';
+const STATIC_CACHE = 'disce-static-v1';
 const DATA_CACHE = `${APP_CACHE}-data`;
 const PACK_CACHE = 'disce-lang-packs';
 const AUDIO_CACHE = 'disce-audio-v1';
 
-const ASSETS = [
+const APP_ASSETS = [
   './',
   './index.html',
-  './bridge.js',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
   './icon-512.png',
   './privacy.html',
   './terms.html',
+  './css/tokens.css',
+  './css/layout.css',
+  './css/workspace.css',
+  './css/sheets.css',
+  './css/modals.css',
+  './js/bridge/index.js',
+  './js/bridge/constants.js',
+  './js/bridge/storage.js',
+  './js/bridge/cloud.js',
+  './js/bridge/packs.js',
+  './js/bridge/lanes.js',
+  './js/bridge/runner.js',
+  './js/app/main.js',
+  './js/app/state.js',
+  './js/app/cloud-sync.js',
+  './js/app/markdown.js',
+  './js/app/highlighter.js',
+  './js/app/editor.js',
+  './js/app/router.js',
+  './js/app/workspace.js',
+  './js/app/scratchpad.js',
+  './js/app/audio.js',
+  './js/app/sheets.js',
+  './js/app/profile.js',
+  './js/sw-bootstrap.js',
+  './compiler/worker_common.js',
+  './compiler/js_worker.js',
+  './compiler/cpp_worker.js',
+  './compiler/py_worker.js',
+  './compiler/java_worker.js',
+];
+
+const STATIC_ASSETS = [
   './assets/fonts/fonts.css',
   './assets/fonts/SkinnyMono-Regular.woff2',
   './assets/fonts/SkinnyMono-Bold.woff2',
@@ -43,48 +76,62 @@ const ASSETS = [
   './vendor/katex/fonts/KaTeX_Size3-Regular.woff2',
   './vendor/katex/fonts/KaTeX_Size4-Regular.woff2',
   './vendor/katex/fonts/KaTeX_Typewriter-Regular.woff2',
-  './compiler/worker_common.js',
-  './compiler/js_worker.js',
-  './compiler/cpp_worker.js',
-  './compiler/py_worker.js',
-  './compiler/java_worker.js',
 ];
+
+function cacheFirst(event, request, cacheName) {
+  return caches.open(cacheName).then((cache) =>
+    cache.match(request).then((cached) => {
+      if (cached) return cached;
+      return fetch(request)
+        .then((res) => {
+          if (res && res.status === 200) {
+            event.waitUntil(cache.put(request, res.clone()).catch(() => {}));
+          }
+          return res;
+        })
+        .catch(() => Response.error());
+    })
+  );
+}
+
+function precacheList(cacheName, urls, reloadCache) {
+  return caches.open(cacheName).then((cache) =>
+    Promise.allSettled(
+      urls.map((u) => {
+        if (!reloadCache) {
+          return cache.match(u).then((hit) => {
+            if (hit) return;
+            return fetch(u).then((res) => {
+              if (res && res.status === 200) return cache.put(u, res);
+            });
+          });
+        }
+        return fetch(new Request(u, { cache: 'reload' })).then((res) => {
+          if (res && res.status === 200) return cache.put(u, res);
+        });
+      })
+    )
+  );
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(APP_CACHE).then((cache) =>
-      Promise.all(
-        ASSETS.map((u) =>
-          fetch(new Request(u, { cache: 'reload' })).then((res) => {
-            if (!res || res.status !== 200) {
-              throw new Error(`Precache failed for ${u}: ${res ? res.status : 'no response'}`);
-            }
-            return cache.put(u, res);
-          })
-        )
-      )
-    )
+    Promise.all([
+      precacheList(APP_CACHE, APP_ASSETS, true),
+      precacheList(STATIC_CACHE, STATIC_ASSETS, false),
+    ])
   );
-  // One-time force activation for this final release so clients on v2026.12.25.5
-  // refresh into the new shell (which removes the controllerchange auto-reload loop).
-  // Remove skipWaiting() and clients.claim() on future bumps for fully silent updates.
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
+  const keep = new Set([APP_CACHE, STATIC_CACHE, DATA_CACHE, PACK_CACHE, AUDIO_CACHE]);
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((k) => k !== APP_CACHE && k !== DATA_CACHE && k !== PACK_CACHE && k !== AUDIO_CACHE)
+          .filter((k) => !keep.has(k))
           .map((k) => caches.delete(k))
       )
-    ).then(() => self.clients.claim()).then(() =>
-      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-        for (const client of clients) {
-          client.postMessage({ type: 'DISCE_FORCE_REFRESH', version: APP_CACHE });
-        }
-      })
     )
   );
 });
@@ -102,7 +149,7 @@ self.addEventListener('fetch', (event) => {
       caches.open(PACK_CACHE).then((cache) =>
         cache.match(event.request).then((cached) => {
           if (cached) return cached;
-          return fetch(event.request);
+          return fetch(event.request).catch(() => Response.error());
         })
       )
     );
@@ -114,19 +161,7 @@ self.addEventListener('fetch', (event) => {
 
   const isAudioCdn = url.startsWith('https://cdn.jsdelivr.net/gh/vanihbavk/DISCE@main/assets/audio/');
   if (isAudioCdn) {
-    event.respondWith(
-      caches.open(AUDIO_CACHE).then((cache) =>
-        cache.match(event.request).then((cached) => {
-          if (cached) return cached;
-          return fetch(event.request).then((res) => {
-            if (res && res.status === 200) {
-              event.waitUntil(cache.put(event.request, res.clone()).catch(() => {}));
-            }
-            return res;
-          });
-        })
-      )
-    );
+    event.respondWith(cacheFirst(event, event.request, AUDIO_CACHE));
     return;
   }
 
@@ -145,40 +180,16 @@ self.addEventListener('fetch', (event) => {
 
   // Local Focus Audio files: cache-first in AUDIO_CACHE (never bloat APP_CACHE)
   if (pathname.includes('/assets/audio/')) {
-    event.respondWith(
-      caches.open(AUDIO_CACHE).then((cache) =>
-        cache.match(event.request).then((cached) => {
-          if (cached) return cached;
-          return fetch(event.request).then((res) => {
-            if (res && res.status === 200) {
-              event.waitUntil(cache.put(event.request, res.clone()).catch(() => {}));
-            }
-            return res;
-          });
-        })
-      )
-    );
+    event.respondWith(cacheFirst(event, event.request, AUDIO_CACHE));
     return;
   }
 
-  // Immutable fonts & KaTeX: cache-first in APP_CACHE
+  // Immutable fonts & KaTeX: cache-first in STATIC_CACHE
   const isImmutable =
-    (pathname.includes('/assets/fonts/') && pathname.endsWith('.woff2')) ||
+    pathname.includes('/assets/fonts/') ||
     pathname.includes('/vendor/katex/');
   if (isImmutable) {
-    event.respondWith(
-      caches.open(APP_CACHE).then((cache) =>
-        cache.match(event.request).then((cached) => {
-          if (cached) return cached;
-          return fetch(event.request).then((res) => {
-            if (res && res.status === 200) {
-              event.waitUntil(cache.put(event.request, res.clone()).catch(() => {}));
-            }
-            return res;
-          });
-        })
-      )
-    );
+    event.respondWith(cacheFirst(event, event.request, STATIC_CACHE));
     return;
   }
 
@@ -188,8 +199,11 @@ self.addEventListener('fetch', (event) => {
     pathname.includes('/data/') ||
     pathname.includes('/compiler/tests/');
   if (isData) {
+    const req = event.request.mode === 'navigate'
+      ? event.request
+      : new Request(event.request, { cache: 'no-cache' });
     event.respondWith(
-      fetch(new Request(event.request, { cache: 'no-cache' }))
+      fetch(req)
         .then((res) => {
           if (res && res.status === 200) {
             const copy = res.clone();

@@ -11,8 +11,10 @@ const {
   createDriverLoader,
   xorDecodeB64,
   normalizeOutput,
+  outputsMatch,
   shapeTestResult,
   shapeCustomResult,
+  shapeFreestyleResult,
 } = self.DISCE_WORKER;
 
 const JAVA_WORKER_URL = 'https://cdn.jsdelivr.net/npm/@live-codes/java-wasm@0.1.0/dist/worker-java.js';
@@ -57,17 +59,26 @@ function ensureRuntime() {
     let code = await res.text();
     // Patch worker-java.js so freestyle runs can pass a SharedArrayBuffer for real blocking System.in & live stdout/stderr streaming.
     const oldRead = 'v.readStdin=()=>o<s.length?s[o++]:-1,v.putcharStdout=T=>{c+=String.fromCharCode(T&65535)},v.putcharStderr=T=>{i+=String.fromCharCode(T&65535)}';
-    const newRead = 'let _live=globalThis.__disceLiveSab,_lc=_live?new Int32Array(_live,0,4):null,_ld=_live?new Uint8Array(_live,16):null,_lq=new Uint8Array(0),_lp=0,_leof=false,_so="",_se="",_fl=()=>{if(_so){self.postMessage({type:"term_stream",stream:"stdout",text:_so});_so=""}if(_se){self.postMessage({type:"term_stream",stream:"stderr",text:_se});_se=""}};globalThis.__disceJavaFlush=_fl;v.readStdin=()=>{if(!_live)return o<s.length?s[o++]:-1;if(_lp<_lq.length)return _lq[_lp++];if(_leof)return-1;_fl();Atomics.store(_lc,0,1);self.postMessage({type:"term_need_input"});Atomics.wait(_lc,0,1);let st=Atomics.load(_lc,0);Atomics.store(_lc,0,0);if(st!==2){_leof=true;return-1}let n=Math.max(0,Math.min(_ld.length,Atomics.load(_lc,1)));_lq=_ld.slice(0,n);_lp=0;return _lp<_lq.length?_lq[_lp++]:-1},v.putcharStdout=T=>{let ch=String.fromCharCode(T&65535);c+=ch;if(_live){_so+=ch;if(ch==="\\n"||ch===" "||ch===":"||_so.length>=16)_fl()}},v.putcharStderr=T=>{let ch=String.fromCharCode(T&65535);i+=ch;if(_live){_se+=ch;if(ch==="\\n"||ch===" "||ch===":"||_se.length>=16)_fl()}}';
-    if (code.includes(oldRead)) {
+    const newRead = `let _live=globalThis.__disceLiveSab,_lc=_live?new Int32Array(_live,0,4):null,_ld=_live?new Uint8Array(_live,16):null,_lq=new Uint8Array(0),_lp=0,_leof=false,_so="",_se="",_fl=()=>{if(_so){self.postMessage({type:"term_stream",stream:"stdout",text:_so});_so=""}if(_se){self.postMessage({type:"term_stream",stream:"stderr",text:_se});_se=""}};globalThis.__disceJavaFlush=_fl;v.readStdin=()=>{if(!_live)return o<s.length?s[o++]:-1;while(_lp>=_lq.length){if(_leof)return-1;_fl();Atomics.store(_lc,0,1);self.postMessage({type:"term_need_input"});while(Atomics.load(_lc,0)===1)Atomics.wait(_lc,0,1);let st=Atomics.exchange(_lc,0,0);if(st!==2){_leof=true;return-1}let n=Math.max(0,Math.min(_ld.length,Atomics.load(_lc,1)));if(n===0)continue;_lq=_ld.slice(0,n);_lp=0}return _lq[_lp++]},v.putcharStdout=T=>{if(c.length>=${MAX_STDOUT})return;let ch=String.fromCharCode(T&65535);c+=ch;if(_live){_so+=ch;if(ch==="\\n"||ch===" "||ch===":"||_so.length>=16)_fl()}},v.putcharStderr=T=>{if(i.length>=${MAX_STDERR})return;let ch=String.fromCharCode(T&65535);i+=ch;if(_live){_se+=ch;if(ch==="\\n"||ch===" "||ch===":"||_se.length>=16)_fl()}}`;
+    const oldRunAnchor = 'if(e==="run")try{let r=await pt(t.data.source,t.data.mainClass||"Main",t.data.input||"",t.data.platform||"posix");';
+    const newRunAnchor = 'if(e==="run")try{globalThis.__disceLiveSab=t.data.sab||null;globalThis.__disceJavaFlush=null;let r=await pt(t.data.source,t.data.mainClass||"Main",t.data.input||"",t.data.platform||"posix");if(globalThis.__disceJavaFlush)globalThis.__disceJavaFlush();globalThis.__disceLiveSab=null;globalThis.__disceJavaFlush=null;';
+    const oldTimeoutAnchor = 'if(performance.now()-w>Me)throw new Error(`program did not finish within ${Me} ms`);';
+    const newTimeoutAnchor = 'if(!globalThis.__disceLiveSab&&performance.now()-w>Me)throw new Error(`program did not finish within ${Me} ms`);';
+
+    if (!code.includes(oldRead)) {
+      console.warn('[DISCE java_worker] worker-java.js readStdin/stdout patch anchor not found; live SAB stdin/stdout streaming and output caps will be unavailable.');
+    } else {
       code = code.replace(oldRead, newRead);
-      code = code.replace(
-        'if(e==="run")try{let r=await pt(t.data.source,t.data.mainClass||"Main",t.data.input||"",t.data.platform||"posix");',
-        'if(e==="run")try{globalThis.__disceLiveSab=t.data.sab||null;globalThis.__disceJavaFlush=null;let r=await pt(t.data.source,t.data.mainClass||"Main",t.data.input||"",t.data.platform||"posix");if(globalThis.__disceJavaFlush)globalThis.__disceJavaFlush();globalThis.__disceLiveSab=null;globalThis.__disceJavaFlush=null;'
-      );
-      code = code.replace(
-        'if(performance.now()-w>Me)throw new Error(`program did not finish within ${Me} ms`);',
-        'if(!globalThis.__disceLiveSab&&performance.now()-w>Me)throw new Error(`program did not finish within ${Me} ms`);'
-      );
+      if (code.includes(oldRunAnchor)) {
+        code = code.replace(oldRunAnchor, newRunAnchor);
+      } else {
+        console.warn('[DISCE java_worker] worker-java.js run-handler patch anchor not found.');
+      }
+      if (code.includes(oldTimeoutAnchor)) {
+        code = code.replace(oldTimeoutAnchor, newTimeoutAnchor);
+      } else {
+        console.warn('[DISCE java_worker] worker-java.js timeout patch anchor not found.');
+      }
     }
     const blob = new Blob([code], { type: 'text/javascript' });
     const blobUrl = URL.createObjectURL(blob);
@@ -399,16 +410,16 @@ const JAVA_LINE_IN_HELPER = [
   '        if (eof) return null;',
   '        System.out.flush();',
   '        System.err.flush();',
-  '        StringBuilder sb = new StringBuilder();',
+  '        java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();',
   '        try {',
   '            int c;',
   '            while ((c = in.read()) != -1) {',
-  '                if (c == 10) return sb.toString();',
-  '                if (c != 13) sb.append((char) c);',
+  '                if (c == 10) return new String(baos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);',
+  '                if (c != 13) baos.write(c);',
   '            }',
   '        } catch (java.io.IOException e) { eof = true; }',
   '        eof = true;',
-  '        return sb.length() > 0 ? sb.toString() : null;',
+  '        return baos.size() > 0 ? new String(baos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8) : null;',
   '    }',
   '    private boolean isDelim(char ch) {',
   '        if (delimRegex == null) return Character.isWhitespace(ch);',
@@ -465,30 +476,31 @@ const JAVA_LINE_IN_HELPER = [
   '    public double nextDouble() { return Double.parseDouble(next()); }',
   '    public float nextFloat() { return Float.parseFloat(next()); }',
   '    public boolean nextBoolean() { return Boolean.parseBoolean(next()); }',
-  '    public boolean hasNextDouble() {',
-  '        if (!ensureToken()) return false;',
+  '    private String peekToken() {',
+  '        if (!ensureToken()) return null;',
   '        int start = pos, end = pos;',
-  '        while (end < line.length() && !Character.isWhitespace(line.charAt(end))) end++;',
-  '        try { Double.parseDouble(line.substring(start, end)); return true; } catch (Exception e) { return false; }',
+  '        while (end < line.length() && !isDelim(line.charAt(end))) end++;',
+  '        return line.substring(start, end);',
+  '    }',
+  '    public boolean hasNextDouble() {',
+  '        String tok = peekToken();',
+  '        if (tok == null) return false;',
+  '        try { Double.parseDouble(tok); return true; } catch (Exception e) { return false; }',
   '    }',
   '    public boolean hasNextBoolean() {',
-  '        if (!ensureToken()) return false;',
-  '        int start = pos, end = pos;',
-  '        while (end < line.length() && !Character.isWhitespace(line.charAt(end))) end++;',
-  '        String tok = line.substring(start, end);',
+  '        String tok = peekToken();',
+  '        if (tok == null) return false;',
   '        return tok.equalsIgnoreCase("true") || tok.equalsIgnoreCase("false");',
   '    }',
   '    public boolean hasNextInt() {',
-  '        if (!ensureToken()) return false;',
-  '        int start = pos, end = pos;',
-  '        while (end < line.length() && !Character.isWhitespace(line.charAt(end))) end++;',
-  '        try { Integer.parseInt(line.substring(start, end)); return true; } catch (Exception e) { return false; }',
+  '        String tok = peekToken();',
+  '        if (tok == null) return false;',
+  '        try { Integer.parseInt(tok); return true; } catch (Exception e) { return false; }',
   '    }',
   '    public boolean hasNextLong() {',
-  '        if (!ensureToken()) return false;',
-  '        int start = pos, end = pos;',
-  '        while (end < line.length() && !Character.isWhitespace(line.charAt(end))) end++;',
-  '        try { Long.parseLong(line.substring(start, end)); return true; } catch (Exception e) { return false; }',
+  '        String tok = peekToken();',
+  '        if (tok == null) return false;',
+  '        try { Long.parseLong(tok); return true; } catch (Exception e) { return false; }',
   '    }',
   '    public void close() {}',
   '}',
@@ -610,9 +622,11 @@ self.onmessage = async (ev) => {
       const sampleInp = q.tests.length > 0 ? xorDecodeB64(q.tests[0][0], XOR_IN) : '';
       const run0 = await runtime.run(singleSrc, { input: sampleInp, mainClass: 'Main' });
 
-      if (run0.timedOut || run0.crashed || (!run0.ok && run0.runMs === undefined)) {
+      // Note: run0.timedOut occurs during execution *after* javac succeeded, so let
+      // runQuestionTest(0) report TLE cleanly instead of misclassifying as a compile error.
+      if (run0.crashed || (!run0.timedOut && !run0.ok && run0.runMs == null)) {
         clearTestCache();
-        const fallback = run0.crashed ? 'Java runtime crashed.' : (run0.timedOut ? 'Compilation timed out.' : 'Compilation failed.');
+        const fallback = run0.crashed ? 'Java runtime crashed.' : 'Compilation failed.';
         const log = remapCompilerLog(run0.stderr || fallback, PREAMBLE_LINE_OFFSET, userLineCount);
         self.postMessage({ id, ok: true, res: { compiled: false, compiler_log: log, testCount: q.tests.length } });
         return;
@@ -653,7 +667,7 @@ self.onmessage = async (ev) => {
       const actual = normalizeOutput(stdout);
       const tle = Boolean(run.timedOut);
       const exitCode = run.exitCode;
-      const passed = !tle && exitCode === 0 && actual === exp;
+      const passed = !tle && exitCode === 0 && outputsMatch(actual, exp);
       const status = tle ? 'TLE' : (passed ? 'AC' : (exitCode !== 0 ? 'RE' : 'WA'));
       self.postMessage({
         id,
@@ -699,15 +713,15 @@ self.onmessage = async (ev) => {
     if (type === 'compileFreestyle') {
       const runtime = await ensureRuntime();
       const { source, mainClass } = prepareFreestyleSource(ev.data.code);
-      if (ev.data.deferJavaCompile) {
+      if (ev.data.deferCompile ?? ev.data.deferJavaCompile) {
         cachedFreeSrc = { source, mainClass };
-        self.postMessage({ id, ok: true, res: { compiled: true, compiler_log: '' } });
+        self.postMessage({ id, ok: true, res: { compiled: true, deferred: true, compiler_log: '' } });
         return;
       }
       const run0 = await runtime.run(source, { input: '', mainClass });
-      if (run0.timedOut || run0.crashed || (!run0.ok && run0.runMs === undefined)) {
+      if (run0.crashed || (!run0.timedOut && !run0.ok && run0.runMs == null)) {
         cachedFreeSrc = null;
-        const fallback = run0.crashed ? 'Java runtime crashed.' : (run0.timedOut ? 'Compilation timed out.' : 'Compilation failed.');
+        const fallback = run0.crashed ? 'Java runtime crashed.' : 'Compilation failed.';
         self.postMessage({
           id,
           ok: true,
@@ -725,7 +739,15 @@ self.onmessage = async (ev) => {
 
     if (type === 'runFreestyle') {
       if (!cachedFreeSrc) {
-        self.postMessage({ id, ok: true, res: { exit_code: -1, elapsed_ms: 0, stdout_str: '', stderr_str: 'No code loaded.' } });
+        self.postMessage({
+          id,
+          ok: true,
+          res: shapeFreestyleResult({
+            status: 'RE',
+            exitCode: -1,
+            stderr: 'No code loaded.',
+          }),
+        });
         return;
       }
       const stdinStr = String(ev.data.stdinStr || '');
@@ -738,21 +760,22 @@ self.onmessage = async (ev) => {
         reqId: id,
       });
       const tle = Boolean(run.timedOut);
-      const isCompErr = Boolean(run.crashed || (!run.ok && run.runMs === undefined && run.stderr));
+      const isCompErr = Boolean(run.crashed || (!tle && !run.ok && run.runMs == null && run.stderr));
+      const status = isCompErr ? 'CE' : (tle ? 'TLE' : (run.exitCode !== 0 ? 'RE' : 'OK'));
       self.postMessage({
         id,
         ok: true,
-        res: {
-          needs_input: false,
+        res: shapeFreestyleResult({
+          status,
+          compileError: isCompErr,
+          compilerLog: isCompErr ? (run.stderr || 'Compilation failed.') : '',
           streamed: hasSab,
-          compile_error: isCompErr,
-          compiler_log: isCompErr ? (run.stderr || 'Compilation failed.') : '',
-          status: isCompErr ? 'CE' : (tle ? 'TLE' : (run.exitCode !== 0 ? 'RE' : 'OK')),
-          exit_code: run.exitCode,
-          elapsed_ms: Math.round(run.runMs || 0),
-          stdout_str: (run.stdout || '').slice(0, MAX_STDOUT),
-          stderr_str: (run.stderr || '').slice(0, MAX_STDERR),
-        },
+          needsInput: false,
+          exitCode: run.exitCode,
+          elapsedMs: run.runMs,
+          stdout: run.stdout,
+          stderr: run.stderr,
+        }),
       });
       return;
     }

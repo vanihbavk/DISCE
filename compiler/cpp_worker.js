@@ -1,7 +1,6 @@
 'use strict';
 
 importScripts('./worker_common.js');
-importScripts('https://cdn.jsdelivr.net/npm/@live-codes/clang-wasm@0.3.0/dist/clang-wasm.global.js');
 
 const {
   MAX_STDOUT,
@@ -12,12 +11,30 @@ const {
   createDriverLoader,
   xorDecodeB64,
   normalizeOutput,
+  outputsMatch,
   shapeTestResult,
   shapeCustomResult,
+  shapeFreestyleResult,
   createLiveStdin,
 } = self.DISCE_WORKER;
 
+const CLANG_SCRIPT_URL = 'https://cdn.jsdelivr.net/npm/@live-codes/clang-wasm@0.3.0/dist/clang-wasm.global.js';
 const CLANG_BASE = 'https://cdn.jsdelivr.net/npm/@live-codes/clang-wasm@0.3.0/assets/';
+let runtimeLoaded = false;
+
+function ensureRuntime() {
+  if (runtimeLoaded && self.clangWasm) return;
+  try {
+    importScripts(CLANG_SCRIPT_URL);
+    if (!self.clangWasm) {
+      throw new Error('clang-wasm runtime did not initialize.');
+    }
+    runtimeLoaded = true;
+  } catch (err) {
+    runtimeLoaded = false;
+    throw new Error(`Failed to load C/C++ compiler runtime: ${err && err.message ? err.message : err}`);
+  }
+}
 
 const C_PREAMBLE = [
   '#include <stdio.h>',
@@ -97,6 +114,7 @@ function clearTestCache() {
 }
 
 function ensureCompiler(isC = false, optFlag = '-O2') {
+  ensureRuntime();
   const lang = isC ? 'c' : 'cpp';
   const std = isC ? 'gnu23' : 'gnu++23';
   const key = `${lang}:${optFlag}`;
@@ -114,11 +132,14 @@ function ensureCompiler(isC = false, optFlag = '-O2') {
   return compilerCache.get(key);
 }
 
-function remapCompilerLog(log, offset, fileName) {
+function remapCompilerLog(log, offset, fileName, maxUserLine = 0) {
   if (!log || !offset) return String(log || '');
   return String(log).replace(/\b(?:main|solution|source|input)\.(?:cpp|cc|cxx|c):(\d+)/g, (m, ln) => {
     const num = Number(ln);
-    return num > offset ? `${fileName}:${num - offset}` : `${fileName}:1`;
+    if (num <= offset) return `preamble:${num}`;
+    const userLn = num - offset;
+    if (maxUserLine > 0 && userLn > maxUserLine) return `driver:${userLn - maxUserLine}`;
+    return `${fileName}:${userLn}`;
   });
 }
 
@@ -144,11 +165,11 @@ function wrapFreestyleUnbuf(src, isC) {
 
 function isCompileError(run) {
   if (run && Array.isArray(run.errors) && run.errors.length > 0) return true;
-  if (run && run.runMs === null && Boolean(run.stderr && String(run.stderr).trim())) return true;
+  if (run && run.runMs == null && Boolean(run.stderr && String(run.stderr).trim())) return true;
   return false;
 }
 
-self.onmessage = async (ev) => {
+async function handleMessage(ev) {
   const { id, type } = ev.data || {};
   try {
     if (type === 'warmup') {
@@ -173,16 +194,18 @@ self.onmessage = async (ev) => {
         self.postMessage({ id, ok: true, res: { compiled: false, compiler_log: 'Unknown question ID or missing driver.', testCount: 0 } });
         return;
       }
+      const userSrc = String(ev.data.src || '');
+      const userLineCount = userSrc.split('\n').length;
       const preamble = isC ? C_PREAMBLE : CPP_PREAMBLE;
       const offset = isC ? C_PREAMBLE_LINES : CPP_PREAMBLE_LINES;
       const fileName = isC ? 'solution.c' : 'solution.cpp';
-      const fullSrc = preamble + ev.data.src + '\n\n' + drv + '\n';
+      const fullSrc = preamble + userSrc + '\n\n' + drv + '\n';
       const sampleInp = q.tests.length > 0 ? xorDecodeB64(q.tests[0][0], XOR_IN) : '';
       const run0 = await compiler.run(fullSrc, sampleInp);
       if (isCompileError(run0)) {
         clearTestCache();
         const rawLog = (run0.errors && run0.errors.join('\n')) || run0.stderr || 'Compilation failed.';
-        const log = remapCompilerLog(rawLog, offset, fileName);
+        const log = remapCompilerLog(rawLog, offset, fileName, userLineCount);
         self.postMessage({ id, ok: true, res: { compiled: false, compiler_log: log, testCount: q.tests.length } });
         return;
       }
@@ -220,7 +243,7 @@ self.onmessage = async (ev) => {
       const stdout = (run.stdout || '').slice(0, MAX_STDOUT);
       const actual = normalizeOutput(stdout);
       const exitCode = run.exitCode == null ? 1 : run.exitCode;
-      const passed = exitCode === 0 && actual === exp;
+      const passed = exitCode === 0 && outputsMatch(actual, exp);
       self.postMessage({
         id,
         ok: true,
@@ -263,7 +286,7 @@ self.onmessage = async (ev) => {
       const isC = Boolean(ev.data.isC ?? ev.data.c23);
       const compiler = await ensureCompiler(isC, '-O0');
       const rawSrc = String(ev.data.code || '');
-      if (ev.data.deferCompile) {
+      if (ev.data.deferCompile ?? ev.data.deferJavaCompile) {
         cachedFreeSrc = { src: rawSrc, isC };
         self.postMessage({ id, ok: true, res: { compiled: true, deferred: true, compiler_log: '' } });
         return;
@@ -291,7 +314,15 @@ self.onmessage = async (ev) => {
 
     if (type === 'runFreestyle') {
       if (!cachedFreeSrc) {
-        self.postMessage({ id, ok: true, res: { exit_code: -1, elapsed_ms: 0, stdout_str: '', stderr_str: 'No code loaded.' } });
+        self.postMessage({
+          id,
+          ok: true,
+          res: shapeFreestyleResult({
+            status: 'RE',
+            exitCode: -1,
+            stderr: 'No code loaded.',
+          }),
+        });
         return;
       }
       const stdinStr = String(ev.data.stdinStr || '');
@@ -336,7 +367,8 @@ self.onmessage = async (ev) => {
                     new Uint8Array(memRef.buffer, ptr, chunk.length).set(chunk);
                     total += chunk.length;
                   }
-                  if (chunk.length < len) break;
+                  // Return immediately once any bytes are read (or on EOF) to avoid over-blocking across iovs.
+                  break;
                 }
                 dv.setUint32(nreadPtr, total, true);
                 return 0;
@@ -385,6 +417,19 @@ self.onmessage = async (ev) => {
           run = await compiler.run(wrapped.src, '');
         } finally {
           WebAssembly.instantiate = origInstantiate;
+          // Flush any remaining incomplete UTF-8 sequences in streaming decoders.
+          const remOut = decOut.decode();
+          if (remOut && streamedOut.length < MAX_STDOUT) {
+            const s = remOut.slice(0, MAX_STDOUT - streamedOut.length);
+            streamedOut += s;
+            self.postMessage({ type: 'term_stream', id, stream: 'stdout', text: s });
+          }
+          const remErr = decErr.decode();
+          if (remErr && streamedErr.length < MAX_STDERR) {
+            const s = remErr.slice(0, MAX_STDERR - streamedErr.length);
+            streamedErr += s;
+            self.postMessage({ type: 'term_stream', id, stream: 'stderr', text: s });
+          }
         }
         if (isCompileError(run)) {
           const rawLog = (run.errors && run.errors.join('\n')) || run.stderr || 'Compilation failed.';
@@ -392,30 +437,26 @@ self.onmessage = async (ev) => {
           self.postMessage({
             id,
             ok: true,
-            res: {
-              needs_input: false,
+            res: shapeFreestyleResult({
+              compileError: true,
+              compilerLog: log,
               streamed: true,
-              compile_error: true,
-              compiler_log: log,
-              exit_code: 1,
-              elapsed_ms: 0,
-              stdout_str: '',
-              stderr_str: log.slice(0, MAX_STDERR),
-            },
+              exitCode: 1,
+              stderr: log,
+            }),
           });
           return;
         }
         self.postMessage({
           id,
           ok: true,
-          res: {
-            needs_input: false,
+          res: shapeFreestyleResult({
             streamed: true,
-            exit_code: run.exitCode == null ? 1 : run.exitCode,
-            elapsed_ms: Math.round(run.runMs || 0),
-            stdout_str: (streamedOut || run.stdout || '').slice(0, MAX_STDOUT),
-            stderr_str: (streamedErr || run.stderr || '').slice(0, MAX_STDERR),
-          },
+            exitCode: run.exitCode == null ? 1 : run.exitCode,
+            elapsedMs: run.runMs,
+            stdout: streamedOut || run.stdout || '',
+            stderr: streamedErr || run.stderr || '',
+          }),
         });
         return;
       }
@@ -426,28 +467,26 @@ self.onmessage = async (ev) => {
         self.postMessage({
           id,
           ok: true,
-          res: {
-            needs_input: false,
-            compile_error: true,
-            compiler_log: log,
-            exit_code: 1,
-            elapsed_ms: 0,
-            stdout_str: '',
-            stderr_str: log.slice(0, MAX_STDERR),
-          },
+          res: shapeFreestyleResult({
+            compileError: true,
+            compilerLog: log,
+            streamed: false,
+            exitCode: 1,
+            stderr: log,
+          }),
         });
         return;
       }
       self.postMessage({
         id,
         ok: true,
-        res: {
-          needs_input: false,
-          exit_code: run.exitCode == null ? 1 : run.exitCode,
-          elapsed_ms: Math.round(run.runMs || 0),
-          stdout_str: (run.stdout || '').slice(0, MAX_STDOUT),
-          stderr_str: (run.stderr || '').slice(0, MAX_STDERR),
-        },
+        res: shapeFreestyleResult({
+          streamed: false,
+          exitCode: run.exitCode == null ? 1 : run.exitCode,
+          elapsedMs: run.runMs,
+          stdout: run.stdout || '',
+          stderr: run.stderr || '',
+        }),
       });
       return;
     }
@@ -456,4 +495,10 @@ self.onmessage = async (ev) => {
   } catch (err) {
     self.postMessage({ id, ok: false, error: String(err && err.message ? err.message : err) });
   }
+}
+
+// Serialize all incoming messages so WebAssembly.instantiate patching and cache state never race.
+let taskQueue = Promise.resolve();
+self.onmessage = (ev) => {
+  taskQueue = taskQueue.then(() => handleMessage(ev), () => handleMessage(ev));
 };

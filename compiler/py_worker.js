@@ -40,6 +40,22 @@ import sys, io, traceback
 
 _MAX_STDOUT = ${MAX_STDOUT}
 _MAX_STDERR = ${MAX_STDERR}
+_STREAM_BATCH_THRESHOLD = 1024
+
+_BLOCKED_MODS = frozenset({
+    "js",
+    "pyodide",
+    "pyodide_js",
+    "_pyodide",
+    "micropip",
+})
+
+class _DisceImportGuard:
+    def find_spec(self, fullname, path=None, target=None):
+        root = fullname.split(".", 1)[0]
+        if root in _BLOCKED_MODS:
+            raise ImportError(f"Module '{fullname}' is not allowed in the browser Python sandbox.")
+        return None
 
 _disce_code_cache = {}
 
@@ -79,11 +95,79 @@ class _CappedStringIO(io.StringIO):
         self._written += n
         return len(s)
 
+class _StdinBufferWrapper:
+    def __init__(self, text_stdin):
+        self._ts = text_stdin
+        self._bbuf = b""
+
+    def readable(self):
+        return True
+
+    def readline(self, size=-1):
+        if size == 0:
+            return b""
+        if not self._bbuf:
+            line = self._ts.readline()
+            if not line:
+                return b""
+            self._bbuf = line.encode("utf-8")
+        if size is not None and size > 0 and len(self._bbuf) > size:
+            out = self._bbuf[:size]
+            self._bbuf = self._bbuf[size:]
+            return out
+        out = self._bbuf
+        self._bbuf = b""
+        return out
+
+    def read(self, size=-1):
+        if size == 0:
+            return b""
+        if size is None or size < 0:
+            rest = self._bbuf + self._ts.read().encode("utf-8")
+            self._bbuf = b""
+            return rest
+        while len(self._bbuf) < size:
+            line = self._ts.readline()
+            if not line:
+                break
+            self._bbuf += line.encode("utf-8")
+        out = self._bbuf[:size]
+        self._bbuf = self._bbuf[size:]
+        return out
+
+    def readlines(self, hint=-1):
+        lines = []
+        total = 0
+        while True:
+            line = self.readline()
+            if not line:
+                break
+            lines.append(line)
+            total += len(line)
+            if hint is not None and hint > 0 and total >= hint:
+                break
+        return lines
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        line = self.readline()
+        if not line:
+            raise StopIteration
+        return line
+
+class _BufferedStringIO(io.StringIO):
+    def __init__(self, text):
+        super().__init__(text)
+        self.buffer = _StdinBufferWrapper(self)
+
 class _InteractiveStdin(io.StringIO):
     def __init__(self, text, eof=False):
         super().__init__(text)
         self._len = len(text)
         self._eof = eof
+        self.buffer = _StdinBufferWrapper(self)
 
     def readline(self, size=-1):
         if size == 0:
@@ -95,8 +179,11 @@ class _InteractiveStdin(io.StringIO):
     def read(self, size=-1):
         if size == 0:
             return ""
-        if not self._eof and self.tell() >= self._len:
-            raise _NeedsInput()
+        if not self._eof:
+            if size is None or size < 0:
+                raise _NeedsInput()
+            if self._len - self.tell() < size:
+                raise _NeedsInput()
         return super().read(size)
 
 class _LiveStreamOut(io.TextIOBase):
@@ -105,6 +192,8 @@ class _LiveStreamOut(io.TextIOBase):
         self._limit = limit
         self._written = 0
         self._buf = []
+        self._pending = []
+        self._pending_len = 0
 
     def writable(self):
         return True
@@ -119,20 +208,29 @@ class _LiveStreamOut(io.TextIOBase):
         self._buf.append(chunk)
         self._written += len(chunk)
         if chunk:
-            self._cb(chunk)
+            self._pending.append(chunk)
+            self._pending_len += len(chunk)
+            if "\\n" in chunk or self._pending_len >= _STREAM_BATCH_THRESHOLD:
+                self.flush()
         return len(s)
 
     def flush(self):
-        pass
+        if self._pending:
+            data = "".join(self._pending)
+            self._pending.clear()
+            self._pending_len = 0
+            self._cb(data)
 
     def getvalue(self):
         return "".join(self._buf)
 
 class _LiveStdin(io.TextIOBase):
-    def __init__(self, read_line_cb, read_all_cb):
+    def __init__(self, read_line_cb, read_all_cb, on_before_read=None):
         self._rl = read_line_cb
         self._ra = read_all_cb
+        self._on_before_read = on_before_read
         self._buf = ""
+        self.buffer = _StdinBufferWrapper(self)
 
     def readable(self):
         return True
@@ -141,6 +239,8 @@ class _LiveStdin(io.TextIOBase):
         if size == 0:
             return ""
         if not self._buf:
+            if self._on_before_read is not None:
+                self._on_before_read()
             line = self._rl()
             if line is None:
                 return ""
@@ -157,10 +257,14 @@ class _LiveStdin(io.TextIOBase):
         if size == 0:
             return ""
         if size is None or size < 0:
+            if self._on_before_read is not None:
+                self._on_before_read()
             rest = self._buf + self._ra()
             self._buf = ""
             return rest
         while len(self._buf) < size:
+            if self._on_before_read is not None:
+                self._on_before_read()
             line = self._rl()
             if line is None:
                 break
@@ -169,56 +273,18 @@ class _LiveStdin(io.TextIOBase):
         self._buf = self._buf[size:]
         return out
 
-def _disce_exec_live(code_str, read_line_cb, read_all_cb, out_cb, err_cb):
+def _disce_run_core(code_str, stdin_obj, out_buf, err_buf):
     old_in, old_out, old_err = sys.stdin, sys.stdout, sys.stderr
     old_limit = sys.getrecursionlimit()
     old_modules = set(sys.modules.keys())
+    guard = _DisceImportGuard()
+    saved_blocked = {}
+    for _mk in list(sys.modules.keys()):
+        if _mk.split(".", 1)[0] in _BLOCKED_MODS:
+            saved_blocked[_mk] = sys.modules.pop(_mk)
+    sys.meta_path.insert(0, guard)
     sys.setrecursionlimit(2000)
-    sys.stdin = _LiveStdin(read_line_cb, read_all_cb)
-    out_buf = _LiveStreamOut(out_cb, _MAX_STDOUT)
-    err_buf = _LiveStreamOut(err_cb, _MAX_STDERR)
-    sys.stdout = out_buf
-    sys.stderr = err_buf
-    ns = {"__name__": "__main__"}
-    rc = 0
-    try:
-        compiled, comp_err = _disce_compile(code_str)
-        if compiled is None:
-            err_buf.write(comp_err + "\\n")
-            rc = 1
-        else:
-            exec(compiled, ns)
-    except SystemExit as e:
-        if e.code is None:
-            rc = 0
-        elif isinstance(e.code, bool):
-            rc = int(e.code)
-        elif isinstance(e.code, int):
-            rc = e.code
-        else:
-            print(e.code, file=err_buf)
-            rc = 1
-    except Exception:
-        exc_type, exc_val, exc_tb = sys.exc_info()
-        tb = exc_tb.tb_next if exc_tb and exc_tb.tb_next else exc_tb
-        err_buf.write("".join(traceback.format_exception(exc_type, exc_val, tb)))
-        rc = 1
-    finally:
-        sys.stdin, sys.stdout, sys.stderr = old_in, old_out, old_err
-        sys.setrecursionlimit(old_limit)
-        for _mk in list(sys.modules.keys()):
-            if _mk not in old_modules:
-                sys.modules.pop(_mk, None)
-    return [rc, out_buf.getvalue(), err_buf.getvalue(), False]
-
-def _disce_exec(code_str, stdin_str, interactive=False, eof=False):
-    old_in, old_out, old_err = sys.stdin, sys.stdout, sys.stderr
-    old_limit = sys.getrecursionlimit()
-    old_modules = set(sys.modules.keys())
-    sys.setrecursionlimit(2000)
-    sys.stdin = _InteractiveStdin(stdin_str, eof) if interactive else io.StringIO(stdin_str)
-    out_buf = _CappedStringIO(_MAX_STDOUT)
-    err_buf = _CappedStringIO(_MAX_STDERR)
+    sys.stdin = stdin_obj
     sys.stdout = out_buf
     sys.stderr = err_buf
     ns = {"__name__": "__main__"}
@@ -244,18 +310,48 @@ def _disce_exec(code_str, stdin_str, interactive=False, eof=False):
         else:
             print(e.code, file=err_buf)
             rc = 1
-    except Exception:
+    except BaseException:
         exc_type, exc_val, exc_tb = sys.exc_info()
         tb = exc_tb.tb_next if exc_tb and exc_tb.tb_next else exc_tb
         err_buf.write("".join(traceback.format_exception(exc_type, exc_val, tb)))
         rc = 1
     finally:
+        try:
+            out_buf.flush()
+        except Exception:
+            pass
+        try:
+            err_buf.flush()
+        except Exception:
+            pass
+        try:
+            sys.meta_path.remove(guard)
+        except ValueError:
+            pass
         sys.stdin, sys.stdout, sys.stderr = old_in, old_out, old_err
         sys.setrecursionlimit(old_limit)
         for _mk in list(sys.modules.keys()):
             if _mk not in old_modules:
                 sys.modules.pop(_mk, None)
+        sys.modules.update(saved_blocked)
     return [rc, out_buf.getvalue(), err_buf.getvalue(), needs_input]
+
+def _disce_exec_live(code_str, read_line_cb, read_all_cb, out_cb, err_cb):
+    out_buf = _LiveStreamOut(out_cb, _MAX_STDOUT)
+    err_buf = _LiveStreamOut(err_cb, _MAX_STDERR)
+    def _flush_both():
+        out_buf.flush()
+        err_buf.flush()
+    stdin_obj = _LiveStdin(read_line_cb, read_all_cb, _flush_both)
+    res = _disce_run_core(code_str, stdin_obj, out_buf, err_buf)
+    res[3] = False
+    return res
+
+def _disce_exec(code_str, stdin_str, interactive=False, eof=False):
+    stdin_obj = _InteractiveStdin(stdin_str, eof) if interactive else _BufferedStringIO(stdin_str)
+    out_buf = _CappedStringIO(_MAX_STDOUT)
+    err_buf = _CappedStringIO(_MAX_STDERR)
+    return _disce_run_core(code_str, stdin_obj, out_buf, err_buf)
 `;
 
 function resetPyodide() {
@@ -315,6 +411,184 @@ function normalizeOutput(s) {
   const lines = String(s || '').split('\n').map((l) => l.replace(/[ \t\r]+$/g, ''));
   while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
   return lines.join('\n');
+}
+
+const NUM_TOKEN_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+const FLOAT_MARKER_RE = /[.eE]/;
+
+function outputsMatch(actual, exp, tol = 1e-6) {
+  const a = normalizeOutput(actual);
+  const b = normalizeOutput(exp);
+  if (a === b) return true;
+  const aLines = a.split('\n');
+  const bLines = b.split('\n');
+  if (aLines.length !== bLines.length) return false;
+  for (let i = 0; i < aLines.length; i++) {
+    if (aLines[i] === bLines[i]) continue;
+    const aToks = aLines[i].trim().split(/\s+/);
+    const bToks = bLines[i].trim().split(/\s+/);
+    if (aToks.length !== bToks.length) return false;
+    for (let j = 0; j < aToks.length; j++) {
+      const at = aToks[j];
+      const bt = bToks[j];
+      if (at === bt) continue;
+      if (!NUM_TOKEN_RE.test(at) || !NUM_TOKEN_RE.test(bt)) return false;
+      const na = Number(at);
+      const nb = Number(bt);
+      if (!Number.isFinite(na) || !Number.isFinite(nb)) return false;
+      if (na === 0 && nb === 0) continue;
+      if (!FLOAT_MARKER_RE.test(at) && !FLOAT_MARKER_RE.test(bt)) return false;
+      if (Math.abs(na - nb) > tol * Math.max(1, Math.abs(na), Math.abs(nb))) return false;
+    }
+  }
+  return true;
+}
+
+function shapeTestResult({ passed, exitCode, elapsedMs, stderr, isSample, inp, exp, actual, status }) {
+  const res = {
+    passed: Boolean(passed),
+    status: status || (passed ? 'AC' : (exitCode !== 0 ? 'RE' : 'WA')),
+    exit_code: exitCode,
+    elapsed_ms: Math.round(elapsedMs || 0),
+    stderr_str: String(stderr || '').slice(0, 1000),
+    is_sample: Boolean(isSample),
+  };
+  if (isSample) {
+    res.stdin = inp;
+    res.expected = exp;
+    res.actual = actual;
+  }
+  return res;
+}
+
+function shapeCustomResult({ exitCode, elapsedMs, stdout, stderr, status }) {
+  return {
+    status: status || (exitCode !== 0 ? 'RE' : 'OK'),
+    exit_code: exitCode,
+    elapsed_ms: Math.round(elapsedMs || 0),
+    stdout_str: String(stdout || '').slice(0, MAX_STDOUT),
+    stderr_str: String(stderr || '').slice(0, 2000),
+  };
+}
+
+function shapeFreestyleResult({
+  status,
+  compileError = false,
+  compilerLog = '',
+  streamed = false,
+  needsInput = false,
+  exitCode = 0,
+  elapsedMs = 0,
+  stdout = '',
+  stderr = '',
+}) {
+  const isCe = Boolean(compileError);
+  const computedStatus = status || (isCe ? 'CE' : (needsInput ? 'INPUT' : (exitCode !== 0 ? 'RE' : 'OK')));
+  return {
+    status: computedStatus,
+    compile_error: isCe,
+    compiler_log: String(compilerLog || ''),
+    streamed: Boolean(streamed),
+    needs_input: Boolean(needsInput),
+    exit_code: exitCode,
+    elapsed_ms: Math.round(elapsedMs || 0),
+    stdout_str: String(stdout || '').slice(0, MAX_STDOUT),
+    stderr_str: String(stderr || '').slice(0, MAX_STDERR),
+  };
+}
+
+const SAB_IDLE = 0;
+const SAB_WAITING = 1;
+const SAB_DATA = 2;
+const SAB_EOF = 3;
+const SAB_ABORT = 4;
+
+function mergeBytes(parts, total) {
+  const merged = new Uint8Array(total);
+  let off = 0;
+  for (const p of parts) {
+    merged.set(p, off);
+    off += p.length;
+  }
+  return merged;
+}
+
+function createPyLiveStdin(sab, reqId) {
+  const ctrl = new Int32Array(sab, 0, 4);
+  const data = new Uint8Array(sab, 16);
+  let q = new Uint8Array(0);
+  let qPos = 0;
+  let eofHit = false;
+  let aborted = false;
+
+  const waitNext = () => {
+    while (!eofHit && !aborted) {
+      Atomics.store(ctrl, 0, SAB_WAITING);
+      self.postMessage({ type: 'term_need_input', id: reqId });
+      while (Atomics.load(ctrl, 0) === SAB_WAITING) {
+        Atomics.wait(ctrl, 0, SAB_WAITING);
+      }
+      const st = Atomics.exchange(ctrl, 0, SAB_IDLE);
+      if (st === SAB_ABORT) {
+        aborted = true;
+        eofHit = true;
+        return false;
+      }
+      if (st === SAB_EOF) {
+        eofHit = true;
+        return false;
+      }
+      if (st === SAB_DATA) {
+        const len = Math.max(0, Math.min(data.length, Atomics.load(ctrl, 1)));
+        if (len === 0) continue; // ignore 0-byte chunk; wait for next chunk or EOF
+        q = data.slice(0, len);
+        qPos = 0;
+        return true;
+      }
+      eofHit = true;
+      return false;
+    }
+    return false;
+  };
+
+  const readLineKeepNl = () => {
+    const parts = [];
+    let total = 0;
+    while (true) {
+      if (qPos >= q.length) {
+        if (!waitNext()) return total === 0 ? null : DEC.decode(mergeBytes(parts, total));
+      }
+      const nl = q.indexOf(10, qPos);
+      if (nl !== -1) {
+        const chunk = q.slice(qPos, nl + 1);
+        qPos = nl + 1;
+        parts.push(chunk);
+        total += chunk.length;
+        return DEC.decode(mergeBytes(parts, total)).replace(/\r\n$/, '\n');
+      }
+      const chunk = q.slice(qPos);
+      qPos = q.length;
+      parts.push(chunk);
+      total += chunk.length;
+    }
+  };
+
+  const readAllStr = () => {
+    const parts = [];
+    let total = 0;
+    while (true) {
+      if (qPos >= q.length) {
+        if (!waitNext()) break;
+      }
+      const chunk = q.slice(qPos);
+      qPos = q.length;
+      parts.push(chunk);
+      total += chunk.length;
+    }
+    return DEC.decode(mergeBytes(parts, total)).replace(/\r\n/g, '\n');
+  };
+
+  return { readLineKeepNl, readAllStr };
 }
 
 function checkSyntax(codeStr) {
@@ -399,23 +673,21 @@ self.onmessage = async (ev) => {
       const run = execPython(cachedTestCode, inp);
       const elapsed_ms = Math.round(performance.now() - t0);
       const actual = normalizeOutput(run.stdout_str);
-      const passed = run.exit_code === 0 && actual === exp;
-      const status = passed ? 'AC' : (run.exit_code !== 0 ? 'RE' : 'WA');
-      const isSample = idx === 0;
-      const res = {
-        passed,
-        status,
-        exit_code: run.exit_code,
-        elapsed_ms,
-        stderr_str: (run.stderr_str || '').slice(0, 1000),
-        is_sample: isSample,
-      };
-      if (isSample) {
-        res.stdin = inp;
-        res.expected = exp;
-        res.actual = actual;
-      }
-      self.postMessage({ id, ok: true, res });
+      const passed = run.exit_code === 0 && outputsMatch(actual, exp);
+      self.postMessage({
+        id,
+        ok: true,
+        res: shapeTestResult({
+          passed,
+          exitCode: run.exit_code,
+          elapsedMs: elapsed_ms,
+          stderr: run.stderr_str,
+          isSample: idx === 0,
+          inp,
+          exp,
+          actual,
+        }),
+      });
       return;
     }
 
@@ -429,17 +701,15 @@ self.onmessage = async (ev) => {
       const t0 = performance.now();
       const run = execPython(cachedTestCode, inp);
       const elapsed_ms = Math.round(performance.now() - t0);
-      const status = run.exit_code !== 0 ? 'RE' : 'OK';
       self.postMessage({
         id,
         ok: true,
-        res: {
-          status,
-          exit_code: run.exit_code,
-          elapsed_ms,
-          stdout_str: run.stdout_str,
-          stderr_str: (run.stderr_str || '').slice(0, 2000),
-        },
+        res: shapeCustomResult({
+          exitCode: run.exit_code,
+          elapsedMs: elapsed_ms,
+          stdout: run.stdout_str,
+          stderr: run.stderr_str,
+        }),
       });
       return;
     }
@@ -460,83 +730,21 @@ self.onmessage = async (ev) => {
     if (type === 'runFreestyle') {
       await ensurePyodide();
       if (cachedFreeCode == null) {
-        self.postMessage({ id, ok: true, res: { exit_code: -1, elapsed_ms: 0, stdout_str: '', stderr_str: 'No code loaded.' } });
+        self.postMessage({
+          id,
+          ok: true,
+          res: shapeFreestyleResult({
+            status: 'RE',
+            exitCode: -1,
+            stderr: 'No code loaded.',
+          }),
+        });
         return;
       }
       const t0 = performance.now();
       let run;
       if (ev.data.sab && pyExecLiveFn) {
-        const SAB_IDLE = 0;
-        const SAB_WAITING = 1;
-        const SAB_DATA = 2;
-        const SAB_EOF = 3;
-        const SAB_ABORT = 4;
-        const ctrl = new Int32Array(ev.data.sab, 0, 4);
-        const data = new Uint8Array(ev.data.sab, 16);
-        let q = new Uint8Array(0);
-        let qPos = 0;
-        let eofHit = false;
-        let aborted = false;
-        const waitNext = () => {
-          if (eofHit || aborted) return false;
-          Atomics.store(ctrl, 0, SAB_WAITING);
-          self.postMessage({ type: 'term_need_input', id });
-          while (Atomics.load(ctrl, 0) === SAB_WAITING) {
-            Atomics.wait(ctrl, 0, SAB_WAITING);
-          }
-          const st = Atomics.exchange(ctrl, 0, SAB_IDLE);
-          if (st === SAB_ABORT) { aborted = true; eofHit = true; return false; }
-          if (st === SAB_EOF) { eofHit = true; return false; }
-          if (st === SAB_DATA) {
-            const len = Math.max(0, Math.min(data.length, Atomics.load(ctrl, 1)));
-            q = data.slice(0, len);
-            qPos = 0;
-            return len > 0;
-          }
-          eofHit = true;
-          return false;
-        };
-        const readLineKeepNl = () => {
-          const parts = [];
-          let total = 0;
-          while (true) {
-            if (qPos >= q.length) {
-              if (!waitNext()) return total === 0 ? null : DEC.decode(mergeBytes(parts, total));
-            }
-            const nl = q.indexOf(10, qPos);
-            if (nl !== -1) {
-              const chunk = q.slice(qPos, nl + 1);
-              qPos = nl + 1;
-              parts.push(chunk);
-              total += chunk.length;
-              return DEC.decode(mergeBytes(parts, total)).replace(/\r\n$/, '\n');
-            }
-            const chunk = q.slice(qPos);
-            qPos = q.length;
-            parts.push(chunk);
-            total += chunk.length;
-          }
-        };
-        const readAllStr = () => {
-          const parts = [];
-          let total = 0;
-          while (true) {
-            if (qPos >= q.length) {
-              if (!waitNext()) break;
-            }
-            const chunk = q.slice(qPos);
-            qPos = q.length;
-            parts.push(chunk);
-            total += chunk.length;
-          }
-          return DEC.decode(mergeBytes(parts, total)).replace(/\r\n/g, '\n');
-        };
-        const mergeBytes = (parts, total) => {
-          const merged = new Uint8Array(total);
-          let off = 0;
-          for (const p of parts) { merged.set(p, off); off += p.length; }
-          return merged;
-        };
+        const { readLineKeepNl, readAllStr } = createPyLiveStdin(ev.data.sab, id);
         const outCb = (txt) => self.postMessage({ type: 'term_stream', id, stream: 'stdout', text: String(txt) });
         const errCb = (txt) => self.postMessage({ type: 'term_stream', id, stream: 'stderr', text: String(txt) });
         let resProxy = null;
@@ -549,9 +757,21 @@ self.onmessage = async (ev) => {
         }
       } else {
         run = execPython(cachedFreeCode, String(ev.data.stdinStr || ''), !!ev.data.interactive, !!ev.data.eof);
+        run.streamed = false;
       }
       const elapsed_ms = Math.round(performance.now() - t0);
-      self.postMessage({ id, ok: true, res: { ...run, elapsed_ms } });
+      self.postMessage({
+        id,
+        ok: true,
+        res: shapeFreestyleResult({
+          streamed: Boolean(run.streamed),
+          needsInput: Boolean(run.needs_input),
+          exitCode: run.exit_code,
+          elapsedMs: elapsed_ms,
+          stdout: run.stdout_str,
+          stderr: run.stderr_str,
+        }),
+      });
       return;
     }
   } catch (err) {

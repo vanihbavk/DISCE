@@ -2,6 +2,12 @@
 
 importScripts('./worker_common.js');
 
+// Capture all required worker/runtime references in closure BEFORE locking down self.
+const workerPostMessage = self.postMessage.bind(self);
+const NativeFunction = Function;
+const nativeHasOwn = Object.hasOwn || ((o, k) => Object.prototype.hasOwnProperty.call(o, k));
+const nativePerfNow = performance.now.bind(performance);
+
 const {
   MAX_STDOUT,
   MAX_STDERR,
@@ -11,10 +17,28 @@ const {
   createDriverLoader,
   xorDecodeB64,
   normalizeOutput,
+  outputsMatch,
   shapeTestResult,
   shapeCustomResult,
+  shapeFreestyleResult,
   createLiveStdin,
 } = self.DISCE_WORKER;
+
+const ensureJsDrivers = createDriverLoader('JS', './tests/lang/js');
+
+// Private unforgeable symbol for process.exit()
+const DISCE_EXIT = Symbol('DISCE_EXIT');
+
+// Detect engine-specific line offset for `new Function(..., '"use strict";\n' + code)`
+const FUNC_LINE_OFFSET = (() => {
+  try {
+    new NativeFunction('"use strict";\nthrow new Error("probe");')();
+  } catch (e) {
+    const m = String((e && e.stack) || '').match(/(?:<anonymous>|Function|eval):(\d+):\d+/);
+    if (m) return Math.max(0, Number(m[1]) - 1);
+  }
+  return 2;
+})();
 
 class NeedsInputError extends Error {
   constructor() {
@@ -22,17 +46,17 @@ class NeedsInputError extends Error {
   }
 }
 
-const ensureJsDrivers = createDriverLoader('JS', './tests/lang/js');
-
 let cachedTestLevelId = null;
 let cachedTestQid = null;
 let cachedTestFn = null;
+let cachedTestUserLines = 0;
 let cachedFreeFn = null;
 
 function clearTestCache() {
   cachedTestLevelId = null;
   cachedTestQid = null;
   cachedTestFn = null;
+  cachedTestUserLines = 0;
 }
 
 const MAX_FORMAT_CHARS = MAX_STDOUT;
@@ -156,35 +180,75 @@ function formatArgs(args) {
   return parts.join(' ');
 }
 
+const SANDBOX_PARAMS = [
+  'console',
+  'readAll',
+  'readLine',
+  'require',
+  'process',
+  'self',
+  'globalThis',
+  'postMessage',
+  'onmessage',
+  'close',
+  'fetch',
+  'importScripts',
+  'Function',
+  'XMLHttpRequest',
+  'WebSocket',
+  'EventSource',
+  'BroadcastChannel',
+  'indexedDB',
+  'FileReaderSync',
+  'Worker',
+  'SharedWorker',
+  'ServiceWorker',
+  'SharedArrayBuffer',
+  'Atomics',
+  'caches',
+  'navigator',
+  'location',
+  'WebAssembly',
+];
+
+const SANDBOX_UNDEFINED_ARGS = new Array(SANDBOX_PARAMS.length - 5).fill(undefined);
+
+function formatUserError(err, maxUserLine = 0) {
+  if (!err || typeof err !== 'object') return String(err);
+  const header = err.name ? `${err.name}: ${err.message || ''}` : String(err);
+  if (!err.stack) return header;
+  const lines = String(err.stack).split('\n');
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (i === 0 && !/^\s*at\s/.test(line) && !/@/.test(line)) {
+      out.push(line);
+      continue;
+    }
+    // Stop at the worker execution boundary so internal worker frames are stripped.
+    if (/\b(?:execJs|handleMessage)\b/.test(line)) break;
+    if (/(?:js_worker\.js|worker_common\.js)/i.test(line) && !/<anonymous>|Function/i.test(line)) {
+      continue;
+    }
+    // Clean V8's `eval at compileJs (...), ` prefix before remapping coordinates.
+    let remapped = line.replace(/eval at compileJs \([^)]*\),\s*/g, '');
+    remapped = remapped.replace(/(?:<anonymous>|Function|eval):(\d+):(\d+)/g, (_, ln, col) => {
+      const userLn = Math.max(1, Number(ln) - FUNC_LINE_OFFSET);
+      if (maxUserLine > 0 && userLn > maxUserLine) {
+        return `driver.js:${userLn - maxUserLine}:${col}`;
+      }
+      return `solution.js:${userLn}:${col}`;
+    });
+    out.push(remapped);
+  }
+  return out.length > 0 ? out.join('\n') : header;
+}
+
 function compileJs(codeStr) {
   try {
-    // Keep outer wrapper non-strict so `eval` is a valid parameter name that shadows global eval
-    // in the inner strict-mode function scope.
-    const fn = new Function(
-      'console',
-      'readAll',
-      'readLine',
-      'require',
-      'process',
-      'self',
-      'globalThis',
-      'postMessage',
-      'onmessage',
-      'close',
-      'fetch',
-      'importScripts',
-      'Function',
-      'eval',
-      'XMLHttpRequest',
-      'WebSocket',
-      'Worker',
-      'SharedArrayBuffer',
-      'Atomics',
-      'caches',
-      'navigator',
-      'location',
-      `return (function() {\n"use strict";\n${codeStr}\n}).call(undefined);`
-    );
+    // Compile directly in strict mode without an IIFE wrapper so user code
+    // cannot break out of a wrapper with unbalanced braces/parens.
+    const fn = new NativeFunction(...SANDBOX_PARAMS, `"use strict";\n${String(codeStr || '')}`);
     return { ok: true, fn, log: '' };
   } catch (err) {
     return {
@@ -195,7 +259,7 @@ function compileJs(codeStr) {
   }
 }
 
-function execJs(fn, stdinStr, interactive = false, eof = false, live = null) {
+function execJs(fn, stdinStr, interactive = false, eof = false, live = null, maxUserLine = 0) {
   const text = String(stdinStr || '');
   let pos = 0;
   let stdout = '';
@@ -206,7 +270,7 @@ function execJs(fn, stdinStr, interactive = false, eof = false, live = null) {
     if (stdout.length < MAX_STDOUT) {
       const slice = str.slice(0, MAX_STDOUT - stdout.length);
       stdout += slice;
-      if (live && slice) self.postMessage({ type: 'term_stream', id: live.id, stream: 'stdout', text: slice });
+      if (live && slice) workerPostMessage({ type: 'term_stream', id: live.id, stream: 'stdout', text: slice });
     }
   };
   const appendErr = (s) => {
@@ -214,7 +278,7 @@ function execJs(fn, stdinStr, interactive = false, eof = false, live = null) {
     if (stderr.length < MAX_STDERR) {
       const slice = str.slice(0, MAX_STDERR - stderr.length);
       stderr += slice;
-      if (live && slice) self.postMessage({ type: 'term_stream', id: live.id, stream: 'stderr', text: slice });
+      if (live && slice) workerPostMessage({ type: 'term_stream', id: live.id, stream: 'stderr', text: slice });
     }
   };
 
@@ -234,7 +298,7 @@ function execJs(fn, stdinStr, interactive = false, eof = false, live = null) {
 
   const readAll = () => {
     if (live) return live.stdin.readAllStr();
-    if (interactive && !eof && pos >= text.length) {
+    if (interactive && !eof) {
       throw new NeedsInputError();
     }
     const rest = text.slice(pos);
@@ -264,7 +328,11 @@ function execJs(fn, stdinStr, interactive = false, eof = false, live = null) {
     stdout: { write: (s) => { appendOut(s); return true; } },
     stderr: { write: (s) => { appendErr(s); return true; } },
     stdin: { fd: 0 },
-    exit: (code = 0) => { const e = new Error('__DISCE_EXIT__'); e._disceExit = Number(code) || 0; throw e; },
+    exit: (code = 0) => {
+      const e = new Error('__DISCE_EXIT__');
+      e[DISCE_EXIT] = Number(code) || 0;
+      throw e;
+    },
   };
 
   const sandboxRequire = (mod) => {
@@ -279,29 +347,31 @@ function execJs(fn, stdinStr, interactive = false, eof = false, live = null) {
     throw new Error(`Module "${mod}" is not available in the browser JS sandbox. Only fs.readFileSync(0) is supported.`);
   };
 
-  const t0 = performance.now();
+  const t0 = nativePerfNow();
   let exitCode = 0;
   let needsInput = false;
   try {
-    fn(
-      sandboxConsole, readAll, readLine, sandboxRequire, sandboxProcess,
-      undefined, undefined, undefined, undefined, undefined,
-      undefined, undefined, undefined, undefined, undefined,
-      undefined, undefined, undefined, undefined, undefined,
-      undefined, undefined
+    fn.call(
+      undefined,
+      sandboxConsole,
+      readAll,
+      readLine,
+      sandboxRequire,
+      sandboxProcess,
+      ...SANDBOX_UNDEFINED_ARGS
     );
   } catch (err) {
-    if (err && typeof err._disceExit === 'number') {
-      exitCode = err._disceExit;
+    if (err && typeof err === 'object' && nativeHasOwn(err, DISCE_EXIT) && typeof err[DISCE_EXIT] === 'number') {
+      exitCode = err[DISCE_EXIT];
     } else if (err instanceof NeedsInputError) {
       needsInput = true;
       exitCode = null;
     } else {
       exitCode = 1;
-      appendErr((err && err.stack ? err.stack : String(err)) + '\n');
+      appendErr(formatUserError(err, maxUserLine) + '\n');
     }
   }
-  const elapsed_ms = Math.round(performance.now() - t0);
+  const elapsed_ms = Math.round(nativePerfNow() - t0);
   return {
     needs_input: needsInput,
     exit_code: exitCode,
@@ -312,11 +382,11 @@ function execJs(fn, stdinStr, interactive = false, eof = false, live = null) {
   };
 }
 
-self.onmessage = async (ev) => {
+async function handleMessage(ev) {
   const { id, type } = ev.data || {};
   try {
     if (type === 'warmup') {
-      self.postMessage({ id, ok: true, res: { warmed: true } });
+      workerPostMessage({ id, ok: true, res: { warmed: true } });
       return;
     }
 
@@ -329,19 +399,27 @@ self.onmessage = async (ev) => {
       const drv = drvMap.get(ev.data.qid);
       if (!q || !drv) {
         clearTestCache();
-        self.postMessage({ id, ok: true, res: { compiled: false, compiler_log: 'Unknown question ID or missing JS driver.', testCount: 0 } });
+        workerPostMessage({ id, ok: true, res: { compiled: false, compiler_log: 'Unknown question ID or missing JS driver.', testCount: 0 } });
         return;
       }
-      const fullComp = compileJs(ev.data.src + '\n\n' + drv + '\n');
+      const userSrc = String(ev.data.src || '');
+      const userComp = compileJs(userSrc);
+      if (!userComp.ok) {
+        clearTestCache();
+        workerPostMessage({ id, ok: true, res: { compiled: false, compiler_log: userComp.log, testCount: q.tests.length } });
+        return;
+      }
+      const fullComp = compileJs(userSrc + '\n\n' + drv + '\n');
       if (!fullComp.ok) {
         clearTestCache();
-        self.postMessage({ id, ok: true, res: { compiled: false, compiler_log: fullComp.log, testCount: q.tests.length } });
+        workerPostMessage({ id, ok: true, res: { compiled: false, compiler_log: fullComp.log, testCount: q.tests.length } });
         return;
       }
       cachedTestLevelId = ev.data.levelId;
       cachedTestQid = q.id;
       cachedTestFn = fullComp.fn;
-      self.postMessage({ id, ok: true, res: { compiled: true, compiler_log: '', testCount: q.tests.length } });
+      cachedTestUserLines = userSrc.split('\n').length;
+      workerPostMessage({ id, ok: true, res: { compiled: true, compiler_log: '', testCount: q.tests.length } });
       return;
     }
 
@@ -349,21 +427,21 @@ self.onmessage = async (ev) => {
       const testsMap = await ensureLevelTests(ev.data.levelId);
       const q = testsMap.get(ev.data.qid);
       if (!q || cachedTestLevelId !== ev.data.levelId || cachedTestQid !== q.id || !cachedTestFn) {
-        self.postMessage({ id, ok: true, res: { passed: false, status: 'RE', stderr_str: 'No code loaded.' } });
+        workerPostMessage({ id, ok: true, res: { passed: false, status: 'RE', stderr_str: 'No code loaded.' } });
         return;
       }
       const idx = ev.data.idx;
       if (!Number.isInteger(idx) || idx < 0 || idx >= q.tests.length) {
-        self.postMessage({ id, ok: true, res: { passed: false, status: 'RE', stderr_str: 'Invalid test index.' } });
+        workerPostMessage({ id, ok: true, res: { passed: false, status: 'RE', stderr_str: 'Invalid test index.' } });
         return;
       }
       const pair = q.tests[idx];
       const inp = xorDecodeB64(pair[0], XOR_IN);
       const exp = xorDecodeB64(pair[1], XOR_OUT);
-      const run = execJs(cachedTestFn, inp);
+      const run = execJs(cachedTestFn, inp, false, false, null, cachedTestUserLines);
       const actual = normalizeOutput(run.stdout_str);
-      const passed = run.exit_code === 0 && actual === exp;
-      self.postMessage({
+      const passed = run.exit_code === 0 && outputsMatch(actual, exp);
+      workerPostMessage({
         id,
         ok: true,
         res: shapeTestResult({
@@ -382,12 +460,12 @@ self.onmessage = async (ev) => {
 
     if (type === 'runQuestionCustom') {
       if (cachedTestLevelId !== ev.data.levelId || cachedTestQid !== ev.data.qid || !cachedTestFn) {
-        self.postMessage({ id, ok: true, res: { status: 'RE', exit_code: -1, elapsed_ms: 0, stdout_str: '', stderr_str: 'No code loaded.' } });
+        workerPostMessage({ id, ok: true, res: { status: 'RE', exit_code: -1, elapsed_ms: 0, stdout_str: '', stderr_str: 'No code loaded.' } });
         return;
       }
       const inp = String(ev.data.customStdin || '');
-      const run = execJs(cachedTestFn, inp);
-      self.postMessage({
+      const run = execJs(cachedTestFn, inp, false, false, null, cachedTestUserLines);
+      workerPostMessage({
         id,
         ok: true,
         res: shapeCustomResult({
@@ -404,27 +482,109 @@ self.onmessage = async (ev) => {
       const comp = compileJs(ev.data.code);
       if (!comp.ok) {
         cachedFreeFn = null;
-        self.postMessage({ id, ok: true, res: { compiled: false, compiler_log: comp.log } });
+        workerPostMessage({ id, ok: true, res: { compiled: false, compiler_log: comp.log } });
         return;
       }
       cachedFreeFn = comp.fn;
-      self.postMessage({ id, ok: true, res: { compiled: true, compiler_log: '' } });
+      workerPostMessage({ id, ok: true, res: { compiled: true, compiler_log: '' } });
       return;
     }
 
     if (type === 'runFreestyle') {
       if (!cachedFreeFn) {
-        self.postMessage({ id, ok: true, res: { exit_code: -1, elapsed_ms: 0, stdout_str: '', stderr_str: 'No code loaded.' } });
+        workerPostMessage({
+          id,
+          ok: true,
+          res: shapeFreestyleResult({
+            status: 'RE',
+            exitCode: -1,
+            stderr: 'No code loaded.',
+          }),
+        });
         return;
       }
       const live = ev.data.sab ? { id, stdin: createLiveStdin(ev.data.sab, id) } : null;
       const run = execJs(cachedFreeFn, ev.data.stdinStr || '', !!ev.data.interactive, !!ev.data.eof, live);
-      self.postMessage({ id, ok: true, res: run });
+      workerPostMessage({
+        id,
+        ok: true,
+        res: shapeFreestyleResult({
+          streamed: run.streamed,
+          needsInput: run.needs_input,
+          exitCode: run.exit_code,
+          elapsedMs: run.elapsed_ms,
+          stdout: run.stdout_str,
+          stderr: run.stderr_str,
+        }),
+      });
       return;
     }
 
-    self.postMessage({ id, ok: false, error: 'Unknown message type: ' + type });
+    workerPostMessage({ id, ok: false, error: 'Unknown message type: ' + type });
   } catch (err) {
-    self.postMessage({ id, ok: false, error: String(err && err.message ? err.message : err) });
+    workerPostMessage({ id, ok: false, error: String(err && err.message ? err.message : err) });
   }
-};
+}
+
+// Register listener before locking down WorkerGlobalScope globals.
+self.addEventListener('message', handleMessage);
+
+(function lockdownWorkerGlobals() {
+  const DANGEROUS_GLOBALS = [
+    'DISCE_WORKER',
+    'postMessage',
+    'onmessage',
+    'addEventListener',
+    'removeEventListener',
+    'dispatchEvent',
+    'close',
+    'importScripts',
+    'fetch',
+    'XMLHttpRequest',
+    'WebSocket',
+    'EventSource',
+    'BroadcastChannel',
+    'indexedDB',
+    'FileReaderSync',
+    'caches',
+    'navigator',
+    'WebAssembly',
+    'Worker',
+    'SharedWorker',
+    'ServiceWorker',
+    'SharedArrayBuffer',
+    'Atomics',
+    'openDatabase',
+    'webkitRequestFileSystem',
+    'requestFileSystem',
+  ];
+
+  // Lock on self so even indirect eval / constructor-chain escapes cannot reach them.
+  for (const name of DANGEROUS_GLOBALS) {
+    try {
+      Object.defineProperty(self, name, {
+        value: undefined,
+        writable: false,
+        configurable: false,
+        enumerable: false,
+      });
+    } catch (_) {
+      try { delete self[name]; } catch (_) {}
+      try { self[name] = undefined; } catch (_) {}
+    }
+  }
+
+  // Also neutralize configurable bindings along WorkerGlobalScope prototype chain.
+  let proto = Object.getPrototypeOf(self);
+  while (proto && proto !== Object.prototype) {
+    for (const name of DANGEROUS_GLOBALS) {
+      try {
+        const desc = Object.getOwnPropertyDescriptor(proto, name);
+        if (desc && desc.configurable) {
+          delete proto[name];
+        }
+      } catch (_) {}
+    }
+    proto = Object.getPrototypeOf(proto);
+  }
+})();
