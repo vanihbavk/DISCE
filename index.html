@@ -10729,13 +10729,16 @@
     }
 
     const _bsHtmlCache = new Map();
-    function renderBsBlocks(md) {
+    function renderBsBlocks(md, sharedTokens) {
       const blocks = [];
-      const langTokens = [];
-      const codeTokens = [];
-      const svgTokens = [];
-      const mathTokens = [];
-      const detailsTokens = [];
+      const tokens = sharedTokens || {
+        langTokens: [],
+        codeTokens: [],
+        svgTokens: [],
+        mathTokens: [],
+        detailsTokens: [],
+      };
+      const { langTokens, codeTokens, svgTokens, mathTokens, detailsTokens } = tokens;
 
       let src = String(md || '').replace(/\r\n/g, '\n');
       src = src.replace(/```([^\n`]*)\n([\s\S]*?)```/g, (_, info, code) => {
@@ -10757,6 +10760,10 @@
         svgTokens.push(m);
         return `\n\n@@BSSVG${svgTokens.length - 1}@@\n\n`;
       });
+      src = src.replace(/(^>[ \t]*)\$\$([\s\S]+?)\$\$/gm, (_, prefix, inner) => {
+        mathTokens.push(`<div class="math-block">${renderMathInline(inner.trim(), true)}</div>`);
+        return `${prefix}@@BSMATH${mathTokens.length - 1}@@`;
+      });
       src = src.replace(/\$\$([\s\S]+?)\$\$/g, (_, inner) => {
         mathTokens.push(`<div class="math-block">${renderMathInline(inner.trim(), true)}</div>`);
         return `\n\n@@BSMATH${mathTokens.length - 1}@@\n\n`;
@@ -10770,34 +10777,41 @@
         let m;
         if ((m = chunk.match(/^@@BSLANG(\d+)@@$/))) {
           const item = langTokens[Number(m[1])];
-          blocks.push(
-            `<div class="bs-lang-box">` +
-            `<div class="bs-lang-hdr"><span class="bs-lang-pill">${escapeHtml(item.lbl)}</span><span class="bs-lang-skip">Language-specific · skip for pseudocode</span></div>` +
-            `<div class="bs-lang-body">${renderBsBlocks(item.body)}</div>` +
-            `</div>`
-          );
+          if (item) {
+            blocks.push(
+              `<div class="bs-lang-box">` +
+              `<div class="bs-lang-hdr"><span class="bs-lang-pill">${escapeHtml(item.lbl)}</span><span class="bs-lang-skip">Language-specific · skip for pseudocode</span></div>` +
+              `<div class="bs-lang-body">${renderBsBlocks(item.body, tokens)}</div>` +
+              `</div>`
+            );
+          }
           continue;
         }
         if ((m = chunk.match(/^@@BSSVG(\d+)@@$/))) {
-          blocks.push(svgTokens[Number(m[1])]);
+          const svg = svgTokens[Number(m[1])];
+          if (svg !== undefined) blocks.push(svg);
           continue;
         }
         if ((m = chunk.match(/^@@BSMATH(\d+)@@$/))) {
-          blocks.push(mathTokens[Number(m[1])]);
+          const math = mathTokens[Number(m[1])];
+          if (math !== undefined) blocks.push(math);
           continue;
         }
         if ((m = chunk.match(/^@@BSCODE(\d+)@@$/))) {
-          blocks.push(formatBsCodeBlock(codeTokens[Number(m[1])]));
+          const codeItem = codeTokens[Number(m[1])];
+          if (codeItem) blocks.push(formatBsCodeBlock(codeItem));
           continue;
         }
         if ((m = chunk.match(/^@@BSDETAILS(\d+)@@$/))) {
           const item = detailsTokens[Number(m[1])];
-          blocks.push(
-            `<details class="bs-details">` +
-              `<summary>${formatInline(item.summary)}</summary>` +
-              `<div class="bs-details-body">${renderBsBlocks(item.body)}</div>` +
-            `</details>`
-          );
+          if (item) {
+            blocks.push(
+              `<details class="bs-details">` +
+                `<summary>${formatInline(item.summary)}</summary>` +
+                `<div class="bs-details-body">${renderBsBlocks(item.body, tokens)}</div>` +
+              `</details>`
+            );
+          }
           continue;
         }
         const tbl = tryRenderPipeTable(chunk);
@@ -10811,28 +10825,33 @@
           if (!ln) { i++; continue; }
           if ((m = ln.match(/^@@BSLANG(\d+)@@$/))) {
             const item = langTokens[Number(m[1])];
-            blocks.push(
-              `<div class="bs-lang-box">` +
-              `<div class="bs-lang-hdr"><span class="bs-lang-pill">${escapeHtml(item.lbl)}</span><span class="bs-lang-skip">Language-specific · skip for pseudocode</span></div>` +
-              `<div class="bs-lang-body">${renderBsBlocks(item.body)}</div>` +
-              `</div>`
-            );
+            if (item) {
+              blocks.push(
+                `<div class="bs-lang-box">` +
+                `<div class="bs-lang-hdr"><span class="bs-lang-pill">${escapeHtml(item.lbl)}</span><span class="bs-lang-skip">Language-specific · skip for pseudocode</span></div>` +
+                `<div class="bs-lang-body">${renderBsBlocks(item.body, tokens)}</div>` +
+                `</div>`
+              );
+            }
             i++; continue;
           }
-          if ((m = ln.match(/^@@BSSVG(\d+)@@$/))) { blocks.push(svgTokens[Number(m[1])]); i++; continue; }
-          if ((m = ln.match(/^@@BSMATH(\d+)@@$/))) { blocks.push(mathTokens[Number(m[1])]); i++; continue; }
+          if ((m = ln.match(/^@@BSSVG(\d+)@@$/))) { const svg = svgTokens[Number(m[1])]; if (svg !== undefined) blocks.push(svg); i++; continue; }
+          if ((m = ln.match(/^@@BSMATH(\d+)@@$/))) { const math = mathTokens[Number(m[1])]; if (math !== undefined) blocks.push(math); i++; continue; }
           if ((m = ln.match(/^@@BSCODE(\d+)@@$/))) {
-            blocks.push(formatBsCodeBlock(codeTokens[Number(m[1])]));
+            const codeItem = codeTokens[Number(m[1])];
+            if (codeItem) blocks.push(formatBsCodeBlock(codeItem));
             i++; continue;
           }
           if ((m = ln.match(/^@@BSDETAILS(\d+)@@$/))) {
             const item = detailsTokens[Number(m[1])];
-            blocks.push(
-              `<details class="bs-details">` +
-                `<summary>${formatInline(item.summary)}</summary>` +
-                `<div class="bs-details-body">${renderBsBlocks(item.body)}</div>` +
-              `</details>`
-            );
+            if (item) {
+              blocks.push(
+                `<details class="bs-details">` +
+                  `<summary>${formatInline(item.summary)}</summary>` +
+                  `<div class="bs-details-body">${renderBsBlocks(item.body, tokens)}</div>` +
+                `</details>`
+              );
+            }
             i++; continue;
           }
           if (/^(?:-{3,}|\*{3,})$/.test(ln)) {
@@ -10855,7 +10874,7 @@
             }
             const inner = bqLines.join('\n');
             const kind = detectBsCalloutKind(inner);
-            blocks.push(`<div class="bs-callout" data-kind="${kind}">${renderBsBlocks(inner)}</div>`);
+            blocks.push(`<div class="bs-callout" data-kind="${kind}">${renderBsBlocks(inner, tokens)}</div>`);
             continue;
           }
           if (/^[ \t]*(?:[-*]|\d+\.)\s+/.test(rawLn)) {
@@ -11240,15 +11259,16 @@
               `</div>`
             : `<h2 class="bs-doc-title">${escapeHtml(sh.title)}</h2>`) +
           (() => {
-            if (_bsHtmlCache.has(sh.id)) {
-              const cached = _bsHtmlCache.get(sh.id);
-              _bsHtmlCache.delete(sh.id);
-              _bsHtmlCache.set(sh.id, cached);
+            const cacheKey = `${sh.topic}:${sh.id}`;
+            if (_bsHtmlCache.has(cacheKey)) {
+              const cached = _bsHtmlCache.get(cacheKey);
+              _bsHtmlCache.delete(cacheKey);
+              _bsHtmlCache.set(cacheKey, cached);
               return cached;
             }
             const rendered = renderBsBlocks(sh.body || '');
             if (typeof katex !== 'undefined') {
-              _bsHtmlCache.set(sh.id, rendered);
+              _bsHtmlCache.set(cacheKey, rendered);
               while (_bsHtmlCache.size > 80) {
                 _bsHtmlCache.delete(_bsHtmlCache.keys().next().value);
               }
@@ -11847,7 +11867,7 @@
 })();
 </script>
 <script>
-const DISCE_CACHE_VER = 'disce-app-v2026.12.25.12';
+const DISCE_CACHE_VER = 'disce-app-v2026.12.26.1';
 const DISCE_DATA_CACHE = `${DISCE_CACHE_VER}-data`;
 // Proactively purge any older app/data caches (keeps language compiler packs & audio intact)
 if (typeof caches !== 'undefined') {
@@ -11865,7 +11885,7 @@ if (typeof caches !== 'undefined') {
 if ('serviceWorker' in navigator) {
   let lastSwCheck = Date.now();
   const hadController = Boolean(navigator.serviceWorker.controller);
-  const swReloadKey = 'disce_sw_refreshed_v2026_12_25_12';
+  const swReloadKey = 'disce_sw_refreshed_v2026_12_26_1';
   const triggerOneShotReload = () => {
     try {
       if (sessionStorage.getItem(swReloadKey) === '1') return;
