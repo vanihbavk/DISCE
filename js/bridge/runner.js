@@ -19,6 +19,7 @@ let activeEvalLang = null;
 let activeFreestyleGen = 0;
 let activeFreestyleLang = null;
 let activeLiveCtrl = null;
+const deferredCompileLangs = new Set();
 
 setRunnerBusyCheckers(
   () => Boolean(activeEvalLang || activeFreestyleLang),
@@ -49,6 +50,8 @@ export function axiomAbortEval(lang) {
 
 export function axiomAbortFreestyle(lang) {
   if (lang && activeFreestyleLang && laneFor(lang) !== laneFor(activeFreestyleLang)) return;
+  if (lang) deferredCompileLangs.delete(lang === 'c' ? 'cpp' : lang);
+  else deferredCompileLangs.clear();
   activeFreestyleGen++;
   signalAndClearLiveCtrl();
   if (activeFreestyleLang) {
@@ -266,8 +269,11 @@ export async function axiomCompileFreestyle(lang, code) {
       compileTimeout
     );
     if (myGen !== activeFreestyleGen) return { aborted: true, compiled: false, compiler_log: '' };
+    if (comp.compiled && comp.deferred) deferredCompileLangs.add(execLang);
+    else deferredCompileLangs.delete(execLang);
     return {
       compiled: !!comp.compiled,
+      deferred: Boolean(comp.deferred),
       compiler_log: comp.compiler_log || '',
     };
   } catch (e) {
@@ -287,6 +293,7 @@ export function axiomExecFreestyleLive(lang, handlers = {}) {
   const execLang = lang === 'c' ? 'cpp' : lang;
   const lane = laneFor(execLang);
   const myGen = prepareFreestyleRun(execLang);
+  const isDeferredCompile = deferredCompileLangs.delete(execLang);
 
   const sab = new SharedArrayBuffer(16 + 65536);
   const ctrl = new Int32Array(sab, 0, 4);
@@ -297,7 +304,12 @@ export function axiomExecFreestyleLive(lang, handlers = {}) {
   if (!lane.worker) spawnLane(lane);
 
   const id = nextRequestId();
-  const timeoutMs = (execLang === 'cpp' || execLang === 'java') ? FREESTYLE_NATIVE_TIMEOUT_MS : FREESTYLE_TIMEOUT_MS;
+  const execTimeoutMs = (execLang === 'cpp' || execLang === 'java') ? FREESTYLE_NATIVE_TIMEOUT_MS : FREESTYLE_TIMEOUT_MS;
+  const initialTimeoutMs = (isDeferredCompile && (execLang === 'cpp' || execLang === 'java'))
+    ? compileTimeoutFor(execLang)
+    : execTimeoutMs;
+  let execStarted = !isDeferredCompile;
+  let activeTimeoutMs = initialTimeoutMs;
   let settled = false;
 
   const pendingQueue = [];
@@ -369,7 +381,8 @@ export function axiomExecFreestyleLive(lang, handlers = {}) {
           return;
         }
         if (msg === 'TIMEOUT') {
-          resolve({ timed_out: true, exit_code: -1, elapsed_ms: timeoutMs, stdout_str: '', stderr_str: `Execution timed out (${timeoutMs} ms limit).`, streamed: true });
+          const phase = (isDeferredCompile && !execStarted) ? 'Compilation' : 'Execution';
+          resolve({ timed_out: true, exit_code: -1, elapsed_ms: activeTimeoutMs, stdout_str: '', stderr_str: `${phase} timed out (${activeTimeoutMs} ms limit).`, streamed: true });
           return;
         }
         resolve({ timed_out: false, exit_code: 1, elapsed_ms: 0, stdout_str: '', stderr_str: msg, streamed: true });
@@ -377,9 +390,22 @@ export function axiomExecFreestyleLive(lang, handlers = {}) {
       timer: null,
       onEvent: (msg) => {
         if (myGen !== activeFreestyleGen || settled) return;
-        if (msg.type === 'term_stream') {
+        if (msg.type === 'term_exec_start') {
+          if (!execStarted) {
+            execStarted = true;
+            activeTimeoutMs = execTimeoutMs;
+            if (entry.timer && entry._armTimer) entry._armTimer();
+          }
+        } else if (msg.type === 'term_stream') {
+          if (!execStarted) {
+            execStarted = true;
+            activeTimeoutMs = execTimeoutMs;
+            if (entry.timer && entry._armTimer) entry._armTimer();
+          }
           if (typeof handlers.onStream === 'function') handlers.onStream(msg.stream, msg.text || '');
         } else if (msg.type === 'term_need_input') {
+          execStarted = true;
+          activeTimeoutMs = execTimeoutMs;
           if (flushPending()) {
             if (entry._armTimer) entry._armTimer();
             return;
@@ -406,7 +432,7 @@ export function axiomExecFreestyleLive(lang, handlers = {}) {
           }
           destroyLane(lane);
         }
-      }, timeoutMs);
+      }, activeTimeoutMs);
     };
     entry._armTimer = armTimer;
     lane.pending.set(id, entry);
@@ -456,6 +482,7 @@ export async function axiomExecFreestyle(lang, stdinStr, interactive, eof) {
   const execLang = lang === 'c' ? 'cpp' : lang;
   laneFor(execLang);
   const myGen = prepareFreestyleRun(execLang);
+  deferredCompileLangs.delete(execLang);
   const timeoutMs = (execLang === 'cpp' || execLang === 'java') ? FREESTYLE_NATIVE_TIMEOUT_MS : FREESTYLE_TIMEOUT_MS;
   try {
     const r = await callLane(

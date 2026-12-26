@@ -99,7 +99,7 @@ export function spawnLane(lane) {
     if (lane.worker !== w) return;
     const msg = ev.data;
     if (!msg) return;
-    if ((msg.type === 'term_stream' || msg.type === 'term_need_input') && msg.id) {
+    if ((msg.type === 'term_stream' || msg.type === 'term_need_input' || msg.type === 'term_exec_start') && msg.id) {
       const entry = lane.pending.get(msg.id);
       if (entry && typeof entry.onEvent === 'function') entry.onEvent(msg);
       return;

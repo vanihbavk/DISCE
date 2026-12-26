@@ -342,7 +342,11 @@ async function handleMessage(ev) {
           const isUserWasi = Boolean(
             imports &&
             (imports.wasi_snapshot_preview1 || imports.wasi_unstable) &&
-            !(imports.env && (imports.env.memfs_log || imports.env.host_read))
+            !(imports.env && (
+              imports.env.memfs_log ||
+              imports.env.host_read ||
+              imports.env.__wasm_idle_debug_enter
+            ))
           );
           if (!isUserWasi) {
             return origInstantiate.call(WebAssembly, mod, imports);
@@ -411,6 +415,7 @@ async function handleMessage(ev) {
           const result = await origInstantiate.call(WebAssembly, mod, patchedImports);
           const inst = result && result.instance ? result.instance : result;
           if (inst && inst.exports && inst.exports.memory) memRef = inst.exports.memory;
+          self.postMessage({ type: 'term_exec_start', id });
           return result;
         };
         try {

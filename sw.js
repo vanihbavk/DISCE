@@ -1,7 +1,7 @@
 'use strict';
 
 // Keep DISCE_CACHE_VER in js/sw-bootstrap.js in sync when bumping APP_CACHE.
-const APP_CACHE = 'disce-app-10ef2cb8';
+const APP_CACHE = 'disce-app-0bd6f2d0';
 const STATIC_CACHE = 'disce-static-v1';
 const DATA_CACHE = `${APP_CACHE}-data`;
 const PACK_CACHE = 'disce-lang-packs';
