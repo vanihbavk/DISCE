@@ -408,12 +408,13 @@ async function handleGuestPing(request, db, env, ip) {
   const ipTag = ip !== 'unknown' ? (await sha256Hex(ipSalt + ip)).slice(0, 16) : 'unknown';
   const now = Date.now();
   await db.prepare(
-    `INSERT INTO sessions (token_hash, user_id, expires_at, created_at)
-     VALUES (?, ?, ?, ?)
+    `INSERT INTO sessions (token_hash, user_id, expires_at, created_at, visit_count)
+     VALUES (?, ?, ?, ?, 1)
      ON CONFLICT(token_hash) DO UPDATE SET
        user_id = excluded.user_id,
        expires_at = excluded.expires_at,
-       created_at = excluded.created_at`
+       created_at = excluded.created_at,
+       visit_count = COALESCE(sessions.visit_count, 1) + 1`
   ).bind('guest:' + guestId, 'guest:' + ipTag, now + SESSION_TTL_MS, now).run();
   return json(request, { ok: true });
 }
